@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>Mockup — Seguimiento Req. Compra (fecha OC + recepción)</title>
+<style>
+  :root {
+    --bg: #f1f5f9; --card: #ffffff; --border: #e2e8f0; --txt: #1e293b; --muted: #64748b;
+    --aprobado: #2563eb; --aprobado-bg: #dbeafe;
+    --conoc: #0d9488;    --conoc-bg: #ccfbf1;
+    --atendido: #15803d; --atendido-bg: #dcfce7;
+    --proceso: #d97706;  --proceso-bg: #fef3c7;
+    --pendiente: #64748b; --pendiente-bg: #e2e8f0;
+    --rechazo: #dc2626;  --rechazo-bg: #fee2e2;
+    --primary: #0f172a;
+  }
+  * { box-sizing: border-box; margin: 0; }
+  body { background: var(--bg); color: var(--txt); font-family: "Segoe UI", system-ui, sans-serif; padding: 20px; }
+  .container { max-width: 1380px; margin: 0 auto; }
+
+  h1 { font-size: 20px; font-weight: 700; display: flex; align-items: center; gap: 10px; }
+  h1 .icon { background: var(--primary); color: #fff; border-radius: 8px; width: 34px; height: 34px; display: flex; align-items: center; justify-content: center; font-size: 16px; }
+  .subtitle { color: var(--muted); font-size: 13px; margin: 4px 0 16px 44px; }
+
+  /* ---------- panel de control del mockup ---------- */
+  .mock-ctrl { background: #fffbeb; border: 1px solid #fde68a; border-radius: 12px; padding: 12px 16px; margin-bottom: 14px; display: flex; flex-wrap: wrap; gap: 14px; align-items: center; font-size: 13px; }
+  .mock-ctrl b { color: #92400e; }
+  .mock-ctrl label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+  .mock-ctrl select { border: 1px solid var(--border); border-radius: 6px; padding: 4px 8px; font-size: 12.5px; }
+  .switch { position: relative; width: 40px; height: 20px; display: inline-block; }
+  .switch input { opacity: 0; width: 0; height: 0; }
+  .slider { position: absolute; inset: 0; background: #cbd5e1; border-radius: 999px; transition: .2s; }
+  .slider:before { content: ""; position: absolute; width: 16px; height: 16px; left: 2px; top: 2px; background: #fff; border-radius: 50%; transition: .2s; }
+  .switch input:checked + .slider { background: var(--conoc); }
+  .switch input:checked + .slider:before { transform: translateX(20px); }
+
+  /* ---------- filtros ---------- */
+  .filters { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; margin-bottom: 14px; }
+  .fgroup { display: flex; flex-direction: column; gap: 4px; }
+  .fgroup label { font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .4px; }
+  .fgroup select, .fgroup input { border: 1px solid var(--border); border-radius: 8px; padding: 7px 10px; font-size: 13px; min-width: 130px; background: #fff; }
+  .btn { border: none; border-radius: 8px; padding: 8px 16px; font-size: 13px; font-weight: 600; cursor: pointer; }
+  .btn-primary { background: var(--primary); color: #fff; }
+  .btn-excel { background: #15803d; color: #fff; }
+  .spacer { flex: 1; }
+
+  /* ---------- chips ---------- */
+  .estado-chips { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
+  .chip { border: 1px solid var(--border); background: var(--card); border-radius: 999px; padding: 6px 14px; font-size: 12.5px; font-weight: 600; cursor: pointer; display: flex; align-items: center; gap: 7px; color: var(--muted); }
+  .chip .dot { width: 9px; height: 9px; border-radius: 50%; }
+  .chip.active { border-color: currentColor; background: #fff; box-shadow: 0 0 0 1px currentColor inset; }
+  .chip.c-todos.active { color: var(--primary); }
+  .chip.c-ap { color: var(--aprobado); } .chip.c-ap .dot { background: var(--aprobado); }
+  .chip.c-oc { color: var(--conoc); }    .chip.c-oc .dot { background: var(--conoc); }
+  .chip.c-at { color: var(--atendido); } .chip.c-at .dot { background: var(--atendido); }
+
+  /* ---------- KPIs ---------- */
+  .kpis { display: grid; grid-template-columns: repeat(3,1fr); gap: 12px; margin-bottom: 16px; }
+  .kpi { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 14px 18px; cursor: pointer; transition: .15s; border-top: 4px solid transparent; }
+  .kpi:hover { transform: translateY(-2px); box-shadow: 0 4px 14px rgba(0,0,0,.08); }
+  .kpi .num { font-size: 30px; font-weight: 800; }
+  .kpi .lbl { font-size: 12px; font-weight: 700; letter-spacing: .5px; text-transform: uppercase; }
+  .kpi .sub { font-size: 11px; color: var(--muted); margin-top: 2px; }
+  .kpi.k1 { border-top-color: var(--aprobado); } .kpi.k1 .num { color: var(--aprobado); }
+  .kpi.k3 { border-top-color: var(--conoc); }    .kpi.k3 .num { color: var(--conoc); }
+  .kpi.k4 { border-top-color: var(--atendido); } .kpi.k4 .num { color: var(--atendido); }
+  .kpi.selected { outline: 2px solid currentColor; }
+
+  /* ---------- tabla ---------- */
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  thead th { background: #f8fafc; text-align: left; padding: 11px 12px; font-size: 11px; text-transform: uppercase; letter-spacing: .5px; color: var(--muted); border-bottom: 1px solid var(--border); white-space: nowrap; }
+  tbody td { padding: 11px 12px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+  tbody tr.req-row { cursor: pointer; }
+  tbody tr.req-row:hover { background: #f8fafc; }
+  .reqnum { font-weight: 700; white-space: nowrap; }
+  .reqnum .spr { display: block; font-size: 11px; color: var(--muted); font-weight: 500; }
+  .muted { color: var(--muted); font-size: 12px; }
+  .expander { display: inline-block; width: 20px; text-align: center; color: var(--muted); font-weight: 700; }
+
+  /* OC cell */
+  .ocinfo { font-size: 12px; line-height: 1.5; }
+  .ocinfo b { font-weight: 700; }
+  .ocfecha { display: flex; gap: 5px; align-items: center; margin-top: 3px; font-size: 11px; font-weight: 600; color: var(--conoc); }
+  .ocfecha.recep { color: var(--atendido); }
+  .ocfecha .ico { font-size: 10px; }
+  .spr-tag { display: inline-block; background: #f1f5f9; border: 1px solid var(--border); border-radius: 4px; padding: 0 5px; font-size: 10px; font-weight: 700; color: var(--muted); margin-left: 4px; }
+
+  /* stepper */
+  .stepper { display: flex; align-items: center; min-width: 170px; }
+  .stepper.stg-APROBADO  { color: var(--aprobado); }
+  .stepper.stg-CON_OC     { color: var(--conoc); }
+  .stepper.stg-ATENDIDO   { color: var(--atendido); }
+  .st { display: flex; flex-direction: column; align-items: center; gap: 3px; color: #cbd5e1; }
+  .st .ball { width: 16px; height: 16px; border-radius: 50%; border: 2px solid #cbd5e1; background: #fff; flex: none; }
+  .st.done .ball { background: currentColor; border-color: currentColor; }
+  .st.now .ball { border-color: currentColor; background: #fff; box-shadow: 0 0 0 3px rgba(0,0,0,.08); }
+  .st .lbl { font-size: 9.5px; font-weight: 600; white-space: nowrap; }
+  .st.done, .st.now { color: inherit; }
+  .seg { width: 26px; height: 2px; background: #cbd5e1; margin: 0 2px 14px; flex: none; }
+  .seg.done { background: currentColor; }
+
+  .badge { display: inline-block; border-radius: 6px; padding: 2px 8px; font-size: 11px; font-weight: 700; white-space: nowrap; }
+  .b-ap { background: var(--aprobado-bg); color: var(--aprobado); }
+  .b-oc { background: var(--conoc-bg); color: var(--conoc); }
+  .b-at { background: var(--atendido-bg); color: var(--atendido); }
+  .b-ep { background: var(--proceso-bg); color: var(--proceso); }
+  .b-pend { background: var(--pendiente-bg); color: var(--pendiente); }
+  .b-parcial { background: #fff7ed; color: #c2410c; border: 1px solid #fdba74; }
+  .b-rech { background: var(--rechazo-bg); color: var(--rechazo); }
+  .aging { font-size: 11px; color: var(--muted); }
+  .aging.warn { color: #c2410c; font-weight: 700; }
+
+  /* detalle */
+  tr.detail-row td { background: #f8fafc; padding: 0; }
+  .detail-box { padding: 14px 20px 18px 46px; }
+  .detail-box table { font-size: 12.5px; background: #fff; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+  .detail-box thead th { background: #eef2f7; padding: 8px 10px; font-size: 10.5px; }
+  .detail-box tbody td { padding: 8px 10px; }
+  .prog { height: 6px; background: #e2e8f0; border-radius: 99px; overflow: hidden; min-width: 70px; }
+  .prog > div { height: 100%; background: var(--atendido); }
+  .hl { background: #ecfdf5; }
+
+  .footer { margin-top: 12px; font-size: 12px; color: var(--muted); display: flex; justify-content: space-between; }
+  .new-tag { background: #dcfce7; color: #15803d; border-radius: 4px; padding: 1px 6px; font-size: 10px; font-weight: 800; margin-left: 6px; vertical-align: middle; }
+</style>
+</head>
+<body>
+<div class="container">
+
+  <h1><span class="icon">📦</span> Seguimiento de Requerimientos de Compra</h1>
+  <p class="subtitle">Workflow por estados: <b>APROBADO → CON OC → ATENDIDO</b></p>
+
+  <!-- CONTROL DEL MOCKUP -->
+  <div class="mock-ctrl">
+    <b>🧪 MOCKUP:</b>
+    <label>
+      <span class="switch"><input type="checkbox" id="tglPropuesta" checked><span class="slider"></span></span>
+      Mostrar fecha en OC/Proveedor
+    </label>
+    <label>Fecha a mostrar:
+      <select id="selFecha">
+        <option value="auto" selected>Automática (según estado OC)</option>
+        <option value="fcrea">Creación OC</option>
+        <option value="faprob">Aprobación OC</option>
+        <option value="fenvio">Envío a proveedor</option>
+      </select>
+    </label>
+    <label><input type="checkbox" id="chkRecep" checked> + "Recep." (última NI de SPRING)</label>
+    <span class="muted">Las filas <b>SPRING</b> simulan OCs creadas directo en el ERP (hoy salen "— sin OC —")</span>
+  </div>
+
+  <!-- FILTROS -->
+  <div class="filters">
+    <div class="fgroup"><label>Fundo</label><select><option>Todos</option><option>0801 - TI</option></select></div>
+    <div class="fgroup"><label>Desde</label><input type="date" value="2026-08-26"></div>
+    <div class="fgroup"><label>Hasta</label><input type="date" value="2026-11-24"></div>
+    <div class="fgroup"><label>Buscar</label><input type="text" placeholder="N° req / proveedor / OC / ítem"></div>
+    <button class="btn btn-primary">Buscar</button>
+    <div class="spacer"></div>
+    <button class="btn btn-excel">⬇ Exportar Excel</button>
+  </div>
+
+  <!-- CHIPS -->
+  <div class="estado-chips" id="chips">
+    <div class="chip c-todos active" data-f="TODOS">Todos</div>
+    <div class="chip c-ap" data-f="APROBADO"><span class="dot"></span>Aprobado</div>
+    <div class="chip c-oc" data-f="CON_OC"><span class="dot"></span>Con OC</div>
+    <div class="chip c-at" data-f="ATENDIDO"><span class="dot"></span>Atendido</div>
+  </div>
+
+  <!-- KPIs -->
+  <div class="kpis" id="kpis"></div>
+
+  <!-- TABLA -->
+  <div class="card">
+    <table>
+      <thead>
+        <tr>
+          <th style="width:26px"></th>
+          <th>Requerimiento</th>
+          <th>Solicitante</th>
+          <th>Fundo / Área</th>
+          <th>F. Registro</th>
+          <th>F. Aprob. N2</th>
+          <th>OC / Proveedor</th>
+          <th>Estado workflow</th>
+          <th>Días</th>
+        </tr>
+      </thead>
+      <tbody id="tbody"></tbody>
+    </table>
+  </div>
+
+  <div class="footer">
+    <span id="foot"></span>
+    <span>MOCKUP — sin datos reales</span>
+  </div>
+</div>
+
+<script>
+/* ============================================================
+   DATA DE EJEMPLO — simula el JSON del SP propuesto
+   ocs[]: n, spr, est, prov, moneda, monto, fcrea, faprob, fenvio, frec(NUEVO)
+   det[]: cod, desc, cant, etapa, oc, sec, ped, rec, ni, guia, fing
+   ============================================================ */
+const DATA = [
+  {
+    id: '170794988020261119040046', spr: 'REQ 00000088174', sol: 'DE LA TORRE UCARTE MOLINA CARLA',
+    fundo: '0801', area: 'TI', freg: '19/11/2026', fap: '20/11/2026', dias: 4, etapa: 'APROBADO',
+    ocs: [],
+    det: [
+      { cod:'I-4501', desc:'Laptop Lenovo ThinkPad E14', cant:2, etapa:'APROBADO', oc:null, sec:null, ped:null, rec:0, ni:null, guia:null, fing:null, nota:'' },
+      { cod:'I-2210', desc:'Mouse inalámbrico Logitech M185', cant:5, etapa:'APROBADO', oc:null, sec:null, ped:null, rec:0, ni:null, guia:null, fing:null, nota:'' }
+    ]
+  },
+  {
+    id: '170794988020261119080117', spr: 'REQ 00000088201', sol: 'DE LA TORRE UCARTE MOLINA CARLA',
+    fundo: '0801', area: 'TI', freg: '15/11/2026', fap: '16/11/2026', dias: 8, etapa: 'CON_OC',
+    ocs: [
+      { n:'OC-2026-01123', spr:'0000004295', est:'ENVIADA', prov:'CORPORACION ABC SAC', moneda:'PEN', monto:'15,240.00',
+        fcrea:'17/11/2026', faprob:'18/11/2026', fenvio:'18/11/2026', frec:null }
+    ],
+    det: [
+      { cod:'I-8823', desc:'Tóner HP 85A (pack x4)', cant:10, etapa:'CON_OC', oc:'OC-2026-01123', sec:1, ped:10, rec:0, ni:null, guia:null, fing:null, nota:'' },
+      { cod:'I-3350', desc:'Cable HDMI 2.0 3m', cant:10, etapa:'CON_OC', oc:'OC-2026-01123', sec:2, ped:10, rec:0, ni:null, guia:null, fing:null, nota:'' }
+    ]
+  },
+  {
+    id: '170794988020261116110325', spr: 'REQ 00000087990', sol: 'PAREDES RUIZ JHON',
+    fundo: '0803', area: 'CAMPO', freg: '02/11/2026', fap: '03/11/2026', dias: 22, etapa:'CON_OC', parcial:true,
+    ocs: [
+      { n:'OC-2026-01087', spr:'0000004201', est:'ENVIADA', prov:'AGROINSUMOS DEL VALLE EIRL', moneda:'USD', monto:'8,450.00',
+        fcrea:'04/11/2026', faprob:'05/11/2026', fenvio:'06/11/2026', frec:'18/11/2026' }
+    ],
+    det: [
+      { cod:'A-1102', desc:'Fertilizante NPK 15-15-15 (saco 50kg)', cant:120, etapa:'CON_OC', oc:'OC-2026-01087', sec:1, ped:120, rec:60, ni:'NI-004521', guia:'G001-77331', fing:'18/11/2026', parcial:true, nota:'' },
+      { cod:'A-1103', desc:'Urea agrícola (saco 50kg)', cant:80, etapa:'CON_OC', oc:'OC-2026-01087', sec:2, ped:80, rec:0, ni:null, guia:null, fing:null, nota:'' }
+    ]
+  },
+  {
+    id: '170794988020261105450998', spr: 'REQ 00000087802', sol: 'MENDOZA VERA LUCÍA',
+    fundo: '0801', area: 'ADMIN', freg: '20/10/2026', fap: '21/10/2026', dias: 34, etapa:'ATENDIDO',
+    ocs: [
+      { n:'OC-2026-01020', spr:'0000004156', est:'ENVIADA', prov:'SUMINISTROS GENERALES HASS SA', moneda:'PEN', monto:'3,120.50',
+        fcrea:'22/10/2026', faprob:'22/10/2026', fenvio:'23/10/2026', frec:'10/11/2026' }
+    ],
+    det: [
+      { cod:'O-0540', desc:'Papel A4 75g (caja x10)', cant:15, etapa:'ATENDIDO', oc:'OC-2026-01020', sec:1, ped:15, rec:15, ni:'NI-004488', guia:'G002-11045', fing:'10/11/2026', nota:'' }
+    ]
+  },
+  {
+    id: '170794988020261110120771', spr: 'REQ 00000087912', sol: 'QUISPE TORRES MARCO',
+    fundo: '0805', area: 'PACKING', freg: '10/11/2026', fap: '11/11/2026', dias: 14, etapa:'ATENDIDO',
+    /* OC creada DIRECTO en SPRING → hoy sale "— sin OC —" en la tabla */
+    ocsSpringOnly: [
+      { n:'0000004301', est:'EN', prov:'EMPAQUES INDUSTRIALES PERU SAC', moneda:'PEN', monto:'21,780.00',
+        fcrea:'12/11/2026', faprob:'13/11/2026', fenvio:'13/11/2026', frec:'21/11/2026', springOnly:true }
+    ],
+    ocs: [],
+    det: [
+      { cod:'P-2201', desc:'Cajas cartón export 10kg', cant:500, etapa:'ATENDIDO', oc:'0000004301', sec:1, ped:500, rec:500, ni:'NI-004502', guia:null, fing:'21/11/2026', sprNI:true, nota:'' },
+      { cod:'P-2205', desc:'Zunchos plásticos 15mm', cant:40, etapa:'CON_OC', oc:'0000004301', sec:2, ped:40, rec:0, ni:null, guia:null, fing:null, nota:'' }
+    ]
+  }
+];
+
+const ETAPAS_VISTA = ['APROBADO','CON_OC','ATENDIDO'];
+const ETAPA_LBL = { PENDIENTE:'Pendiente', APROBADO:'Aprobado', EN_PROCESO:'En Proceso', CON_OC:'Con OC', ATENDIDO:'Atendido' };
+const ETAPA_CLS = { PENDIENTE:'b-pend', APROBADO:'b-ap', EN_PROCESO:'b-ep', CON_OC:'b-oc', ATENDIDO:'b-at' };
+
+let filtro = 'TODOS';
+const expanded = new Set();
+
+const $ = s => document.querySelector(s);
+const allOcs = r => [...(r.ocs||[]), ...(r.ocsSpringOnly||[])];
+
+/* fecha contextual: envío → aprobación → creación */
+function fechaOC(o) {
+  const modo = $('#selFecha').value;
+  if (modo === 'fcrea')  return o.fcrea  ? { f:o.fcrea,  lbl:'Creada' }   : null;
+  if (modo === 'faprob') return o.faprob ? { f:o.faprob, lbl:'Aprobada' } : null;
+  if (modo === 'fenvio') return o.fenvio ? { f:o.fenvio, lbl:'Enviada' }  : null;
+  if (o.fenvio) return { f:o.fenvio, lbl:'Enviada' };
+  if (o.faprob) return { f:o.faprob, lbl:'Aprobada' };
+  if (o.fcrea)  return { f:o.fcrea,  lbl:'Creada' };
+  return null;
+}
+
+function stepperHTML(r) {
+  const cur = ETAPAS_VISTA.indexOf(r.etapa);
+  return `<div class="stepper stg-${r.etapa}">` + ETAPAS_VISTA.map((e,i) =>
+    `<div class="st ${i < cur ? 'done' : ''} ${i === cur ? 'now' : ''}">
+       <div class="ball"></div><div class="lbl">${ETAPA_LBL[e]}</div>
+     </div>${i < ETAPAS_VISTA.length-1 ? `<div class="seg ${i < cur ? 'done':''}"></div>` : ''}`
+  ).join('') + `</div>`;
+}
+
+function ocCellHTML(r) {
+  const propuesta = $('#tglPropuesta').checked;
+  const showRecep = $('#chkRecep').checked;
+  const ocs = allOcs(r);
+  if (!ocs.length) return '<span class="muted">— sin OC —</span>';
+  return ocs.map(o => {
+    const fx = propuesta ? fechaOC(o) : null;
+    const recep = propuesta && showRecep && o.frec;
+    return `<div class="ocinfo">
+      <b>${o.n}</b>${o.springOnly ? '<span class="spr-tag">SPRING</span>' : ''}
+      ${o.est==='RECHAZADA' ? '<span class="badge b-rech">RECHAZADA</span>' : ''}
+      <br><span class="muted">${o.prov}${o.monto ? ` · ${o.moneda==='USD'?'$':'S/'} ${o.monto}` : ''} · SPR ${o.spr || '—'}</span>
+      ${fx ? `<div class="ocfecha"><span class="ico">📅</span> ${fx.lbl} ${fx.f}</div>` : ''}
+      ${recep ? `<div class="ocfecha recep"><span class="ico">📥</span> Recep. ${o.frec}</div>` : ''}
+    </div>`;
+  }).join('');
+}
+
+function render() {
+  const rows = DATA.filter(r => filtro === 'TODOS' || r.etapa === filtro);
+
+  /* KPIs */
+  const k = e => DATA.filter(r => r.etapa === e).length;
+  $('#kpis').innerHTML = `
+    <div class="kpi k1 ${filtro==='APROBADO'?'selected':''}" onclick="setFiltro('APROBADO')">
+      <div class="lbl">Aprobado</div><div class="num">${k('APROBADO')}</div><div class="sub">Aprobados N2 · pendientes de OC</div></div>
+    <div class="kpi k3 ${filtro==='CON_OC'?'selected':''}" onclick="setFiltro('CON_OC')">
+      <div class="lbl">Con OC</div><div class="num">${k('CON_OC')}</div><div class="sub">OC aprobada · pendiente ingreso</div></div>
+    <div class="kpi k4 ${filtro==='ATENDIDO'?'selected':''}" onclick="setFiltro('ATENDIDO')">
+      <div class="lbl">Atendido</div><div class="num">${k('ATENDIDO')}</div><div class="sub">Ingresó a almacén</div></div>`;
+
+  /* filas */
+  $('#tbody').innerHTML = rows.map(r => {
+    const at = r.det.filter(d => d.etapa === 'ATENDIDO').length;
+    const main = `<tr class="req-row" onclick="toggle('${r.id}')">
+      <td><span class="expander">${expanded.has(r.id) ? '▾' : '▸'}</span></td>
+      <td class="reqnum">${r.id}<span class="spr">${r.spr}</span></td>
+      <td>${r.sol}</td>
+      <td><div>${r.fundo}</div><div class="muted">${r.area}</div></td>
+      <td>${r.freg}</td>
+      <td>${r.fap}</td>
+      <td>${ocCellHTML(r)}</td>
+      <td>${stepperHTML(r)}
+        <div style="margin-top:5px">
+          <span class="badge ${ETAPA_CLS[r.etapa]}">${ETAPA_LBL[r.etapa].toUpperCase()}</span>
+          ${r.parcial ? '<span class="badge b-parcial">PARCIAL</span>' : ''}
+          <span class="muted"> ${at}/${r.det.length} ítems</span>
+        </div>
+      </td>
+      <td><div class="aging ${r.dias > 30 ? 'warn' : ''}">${r.dias}d</div></td>
+    </tr>`;
+
+    if (!expanded.has(r.id)) return main;
+    const det = `<tr class="detail-row"><td colspan="9"><div class="detail-box">
+      <table><thead><tr>
+        <th>Item</th><th>Descripción</th><th>Cant.</th><th>Etapa</th><th>OC / Sec.</th><th>Recibido</th><th>NI / Guía</th><th>F. Ingreso</th><th>Nota</th>
+      </tr></thead><tbody>
+      ${r.det.map(d => `<tr class="${d.sprNI ? 'hl' : ''}">
+        <td><b>${d.cod}</b></td><td>${d.desc}</td><td>${d.cant}</td>
+        <td><span class="badge ${ETAPA_CLS[d.etapa]}">${ETAPA_LBL[d.etapa]}</span>${d.parcial ? ' <span class="badge b-parcial">PARCIAL</span>' : ''}</td>
+        <td>${d.oc ? `<b>${d.oc}</b><span class="muted"> / ${d.sec}</span>` : '—'}</td>
+        <td style="min-width:90px">${d.ped ? `${d.rec}/${d.ped}<div class="prog"><div style="width:${Math.min(100, Math.round(d.rec/d.ped*100))}%"></div></div>` : '—'}</td>
+        <td>${d.ni ? `<div>${d.ni}${d.sprNI ? '<span class="new-tag">SPRING</span>' : ''}</div>` : ''}${d.guia ? `<div class="muted">${d.guia}</div>` : ''}${!d.ni && !d.guia ? '—' : ''}</td>
+        <td>${d.fing || '—'}${d.sprNI ? '<span class="new-tag">SPRING</span>' : ''}</td>
+        <td class="muted">${d.nota || ''}</td>
+      </tr>`).join('')}
+      </tbody></table></div></td></tr>`;
+    return main + det;
+  }).join('') || `<tr><td colspan="9" style="padding:40px;text-align:center;color:var(--muted)">Sin resultados</td></tr>`;
+
+  $('#foot').textContent = `${rows.length} requerimiento(s) · filtro: ${filtro === 'TODOS' ? 'Todos' : ETAPA_LBL[filtro]}`;
+}
+
+window.toggle = id => { expanded.has(id) ? expanded.delete(id) : expanded.add(id); render(); };
+window.setFiltro = f => { filtro = f; document.querySelectorAll('.chip').forEach(c => c.classList.toggle('active', c.dataset.f === f)); render(); };
+
+document.querySelectorAll('.chip').forEach(c => c.addEventListener('click', () => setFiltro(c.dataset.f)));
+['tglPropuesta','chkRecep','selFecha'].forEach(id => document.getElementById(id).addEventListener('change', render));
+
+render();
+</script>
+</body>
+</html>
