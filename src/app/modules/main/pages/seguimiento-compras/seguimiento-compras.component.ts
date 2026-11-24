@@ -17,6 +17,8 @@ const ETAPA_LBL: Record<string, string> = {
 const ETAPA_CLS: Record<string, string> = {
   PENDIENTE: 'b-pend', APROBADO: 'b-ap', EN_PROCESO: 'b-ep', CON_OC: 'b-oc', ATENDIDO: 'b-at'
 };
+// Estados PENDIENTE y EN_PROCESO comentados de la vista del módulo
+const ETAPAS_VISTA = ETAPAS.filter(e => e !== 'PENDIENTE' && e !== 'EN_PROCESO');
 
 @Component({
   selector: 'app-seguimiento-compras',
@@ -27,6 +29,7 @@ const ETAPA_CLS: Record<string, string> = {
 export class SeguimientoComprasComponent implements OnInit {
 
   readonly etapas = ETAPAS;
+  readonly etapasVista = ETAPAS_VISTA;
   readonly etapaLbl = ETAPA_LBL;
   readonly etapaCls = ETAPA_CLS;
 
@@ -108,7 +111,7 @@ export class SeguimientoComprasComponent implements OnInit {
   etapaReq(r: any): string { return ETAPAS[r.etapaNum ?? 1] ?? 'APROBADO'; }
 
   /** Campos auxiliares para los filtros de columna (menú estilo Excel). */
-  readonly etapaOpciones = ETAPAS.map(e => ({ label: ETAPA_LBL[e], value: e }));
+  readonly etapaOpciones = ETAPAS_VISTA.map(e => ({ label: ETAPA_LBL[e], value: e }));
 
   private enriquecerFila(r: any): any {
     r.reqFiltro = [r.id, r.spr]
@@ -163,6 +166,14 @@ export class SeguimientoComprasComponent implements OnInit {
   pctLinea(d: any): number {
     if (!d.ped || d.ped <= 0) return 0;
     return Math.min(100, Math.round(((d.rec ?? 0) / d.ped) * 100));
+  }
+
+  /** Fecha contextual de la OC: enviada → aprobada → creada. */
+  ocFecha(o: any): { f: string; lbl: string } | null {
+    if (o.fenvio) return { f: o.fenvio, lbl: 'Enviada' };
+    if (o.faprob) return { f: o.faprob, lbl: 'Aprobada' };
+    if (o.fcrea)  return { f: o.fcrea,  lbl: 'Creada' };
+    return null;
   }
 
   notaLinea(d: any): string {
