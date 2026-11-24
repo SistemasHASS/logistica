@@ -38,22 +38,23 @@ h1 .icon { background: var(--primary); color: #fff; border-radius: 8px; width: 3
 .chip .dot { width: 9px; height: 9px; border-radius: 50%; }
 .chip.active { border-color: currentColor; background: #fff; box-shadow: 0 0 0 1px currentColor inset; }
 .chip.c-todos.active { color: var(--primary); }
-.chip.c-pend { color: var(--pendiente); } .chip.c-pend .dot { background: var(--pendiente); }
+/* .chip.c-pend { color: var(--pendiente); } .chip.c-pend .dot { background: var(--pendiente); } */
 .chip.c-ap { color: var(--aprobado); } .chip.c-ap .dot { background: var(--aprobado); }
-.chip.c-ep { color: var(--proceso); }  .chip.c-ep .dot { background: var(--proceso); }
+/* .chip.c-ep { color: var(--proceso); }  .chip.c-ep .dot { background: var(--proceso); } */
 .chip.c-oc { color: var(--conoc); }    .chip.c-oc .dot { background: var(--conoc); }
 .chip.c-at { color: var(--atendido); } .chip.c-at .dot { background: var(--atendido); }
 
 /* ---------- KPI funnel ---------- */
-.kpis { display: grid; grid-template-columns: repeat(4,1fr); gap: 12px; margin-bottom: 16px; }
+/* .kpis { display: grid; grid-template-columns: repeat(4,1fr); gap: 12px; margin-bottom: 16px; } */
+.kpis { display: grid; grid-template-columns: repeat(3,1fr); gap: 12px; margin-bottom: 16px; }
 .kpi { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 14px 18px; cursor: pointer; transition: .15s; border-top: 4px solid transparent; }
 .kpi:hover { transform: translateY(-2px); box-shadow: 0 4px 14px rgba(0,0,0,.08); }
 .kpi .num { font-size: 30px; font-weight: 800; }
 .kpi .lbl { font-size: 12px; font-weight: 700; letter-spacing: .5px; text-transform: uppercase; }
 .kpi .sub { font-size: 11px; color: var(--muted); margin-top: 2px; }
-.kpi.k0 { border-top-color: var(--pendiente); } .kpi.k0 .num { color: var(--pendiente); }
+/* .kpi.k0 { border-top-color: var(--pendiente); } .kpi.k0 .num { color: var(--pendiente); } */
 .kpi.k1 { border-top-color: var(--aprobado); } .kpi.k1 .num { color: var(--aprobado); }
-.kpi.k2 { border-top-color: var(--proceso); }  .kpi.k2 .num { color: var(--proceso); }
+/* .kpi.k2 { border-top-color: var(--proceso); }  .kpi.k2 .num { color: var(--proceso); } */
 .kpi.k3 { border-top-color: var(--conoc); }    .kpi.k3 .num { color: var(--conoc); }
 .kpi.k4 { border-top-color: var(--atendido); } .kpi.k4 .num { color: var(--atendido); }
 .kpi.selected { outline: 2px solid currentColor; }
@@ -108,6 +109,11 @@ tr.detail-row td { background: #f8fafc; padding: 0; }
 .prog > div { height: 100%; background: var(--atendido); }
 .ocinfo { font-size: 12px; line-height: 1.5; }
 .ocinfo b { font-weight: 700; }
+.ocfecha { display: flex; gap: 5px; align-items: center; margin-top: 3px; font-size: 11px; font-weight: 600; color: var(--conoc); }
+.ocfecha.recep { color: var(--atendido); }
+.ocfecha .ico { font-size: 10px; }
+.spr-tag { display: inline-block; background: #f1f5f9; border: 1px solid var(--border); border-radius: 4px; padding: 0 5px; font-size: 10px; font-weight: 700; color: var(--muted); margin-left: 4px; }
+.new-tag { background: #dcfce7; color: #15803d; border-radius: 4px; padding: 1px 6px; font-size: 10px; font-weight: 800; margin-left: 6px; vertical-align: middle; }
 .empty { padding: 40px; text-align: center; color: var(--muted); }
 .empty-card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 40px; text-align: center; color: var(--muted); }
 .empty-card.error { color: var(--rechazo); }

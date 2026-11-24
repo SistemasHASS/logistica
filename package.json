@@ -1,6 +1,6 @@
 {
   "name": "logistica",
-  "version": "7.0.3",
+  "version": "7.0.4",
   "scripts": {
     "ng": "ng",
     "start": "node scripts/update-version.js && ng serve",

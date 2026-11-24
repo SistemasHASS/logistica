@@ -1,7 +1,8 @@
 <div class="container">
 
   <h1><span class="icon">📦</span> Seguimiento de Requerimientos de Compra</h1>
-  <p class="subtitle">Workflow por estados: <b>PENDIENTE → APROBADO → EN PROCESO → CON OC → ATENDIDO</b></p>
+  <!-- <p class="subtitle">Workflow por estados: <b>PENDIENTE → APROBADO → EN PROCESO → CON OC → ATENDIDO</b></p> -->
+  <p class="subtitle">Workflow por estados: <b>APROBADO → CON OC → ATENDIDO</b></p>
 
   <!-- FILTROS -->
   <div class="filters">
@@ -27,27 +28,27 @@
   <!-- CHIPS DE ESTADO -->
   <div class="estado-chips">
     <div class="chip c-todos" [class.active]="filtroEstado==='TODOS'" (click)="setFiltro('TODOS')">Todos</div>
-    <div class="chip c-pend" [class.active]="filtroEstado==='PENDIENTE'" (click)="setFiltro('PENDIENTE')"><span class="dot"></span>Pendiente</div>
+    <!-- <div class="chip c-pend" [class.active]="filtroEstado==='PENDIENTE'" (click)="setFiltro('PENDIENTE')"><span class="dot"></span>Pendiente</div> -->
     <div class="chip c-ap" [class.active]="filtroEstado==='APROBADO'" (click)="setFiltro('APROBADO')"><span class="dot"></span>Aprobado</div>
-    <div class="chip c-ep" [class.active]="filtroEstado==='EN_PROCESO'" (click)="setFiltro('EN_PROCESO')"><span class="dot"></span>En Proceso</div>
+    <!-- <div class="chip c-ep" [class.active]="filtroEstado==='EN_PROCESO'" (click)="setFiltro('EN_PROCESO')"><span class="dot"></span>En Proceso</div> -->
     <div class="chip c-oc" [class.active]="filtroEstado==='CON_OC'" (click)="setFiltro('CON_OC')"><span class="dot"></span>Con OC</div>
     <div class="chip c-at" [class.active]="filtroEstado==='ATENDIDO'" (click)="setFiltro('ATENDIDO')"><span class="dot"></span>Atendido</div>
   </div>
 
   <!-- KPI FUNNEL -->
   <div class="kpis">
-    <div class="kpi k0" [class.selected]="filtroEstado==='PENDIENTE'" (click)="setFiltro('PENDIENTE')">
+    <!-- <div class="kpi k0" [class.selected]="filtroEstado==='PENDIENTE'" (click)="setFiltro('PENDIENTE')">
       <div class="lbl">Pendiente</div><div class="num">{{ kpi('PENDIENTE') }}</div>
       <div class="sub">En flujo de aprobación N1/N2</div>
-    </div>
+    </div> -->
     <div class="kpi k1" [class.selected]="filtroEstado==='APROBADO'" (click)="setFiltro('APROBADO')">
       <div class="lbl">Aprobado</div><div class="num">{{ kpi('APROBADO') }}</div>
       <div class="sub">Aprobados N2 · pendientes de OC</div>
     </div>
-    <div class="kpi k2" [class.selected]="filtroEstado==='EN_PROCESO'" (click)="setFiltro('EN_PROCESO')">
+    <!-- <div class="kpi k2" [class.selected]="filtroEstado==='EN_PROCESO'" (click)="setFiltro('EN_PROCESO')">
       <div class="lbl">En Proceso</div><div class="num">{{ kpi('EN_PROCESO') }}</div>
       <div class="sub">Con OC borrador / en aprobación</div>
-    </div>
+    </div> -->
     <div class="kpi k3" [class.selected]="filtroEstado==='CON_OC'" (click)="setFiltro('CON_OC')">
       <div class="lbl">Con OC</div><div class="num">{{ kpi('CON_OC') }}</div>
       <div class="sub">OC aprobada · pendiente ingreso</div>
@@ -197,21 +198,29 @@
             <td>
               <ng-container *ngIf="r.ocs?.length; else sinOC">
                 <div class="ocinfo" *ngFor="let o of r.ocs">
-                  <b>{{ o.n }}</b>
+                  <b>{{ o.n }}</b><span *ngIf="o.springOnly" class="spr-tag">SPRING</span>
                   <span *ngIf="o.est==='RECHAZADA'" class="badge b-rech">RECHAZADA</span>
                   <span *ngIf="o.est==='ANULADA'" class="badge b-anul">ANULADA</span>
                   <br><span class="muted">{{ o.prov }}<span *ngIf="o.monto"> · {{ o.moneda==='USD'?'$':'S/' }} {{ o.monto }}</span> · SPR {{ o.spr || '—' }}</span>
+                  <div class="ocfecha" *ngIf="ocFecha(o) as fx"><span class="ico">📅</span> {{ fx.lbl }} {{ fx.f }}</div>
+                  <div class="ocfecha recep" *ngIf="o.frec"><span class="ico">📥</span> Recep. {{ o.frec }}</div>
                 </div>
               </ng-container>
               <ng-template #sinOC><span class="muted">— sin OC —</span></ng-template>
             </td>
             <td>
               <div class="stepper" [ngClass]="'stg-' + etapaReq(r)">
-                <ng-container *ngFor="let e of etapas; let i = index">
+                <!-- <ng-container *ngFor="let e of etapas; let i = index">
                   <div class="st" [class.done]="i < etapaIndex(etapaReq(r))" [class.now]="i === etapaIndex(etapaReq(r))">
                     <div class="ball"></div><div class="lbl">{{ etapaLbl[e] }}</div>
                   </div>
                   <div *ngIf="i < etapas.length - 1" class="seg" [class.done]="i < etapaIndex(etapaReq(r))"></div>
+                </ng-container> -->
+                <ng-container *ngFor="let e of etapasVista; let i = index">
+                  <div class="st" [class.done]="etapaIndex(e) < etapaIndex(etapaReq(r))" [class.now]="e === etapaReq(r)">
+                    <div class="ball"></div><div class="lbl">{{ etapaLbl[e] }}</div>
+                  </div>
+                  <div *ngIf="i < etapasVista.length - 1" class="seg" [class.done]="etapaIndex(e) < etapaIndex(etapaReq(r))"></div>
                 </ng-container>
               </div>
               <div style="margin-top:5px">
@@ -258,8 +267,8 @@
                         </ng-container>
                         <ng-template #noPed>—</ng-template>
                       </td>
-                      <td><div *ngIf="d.ni">{{ d.ni }}</div><div class="muted" *ngIf="d.guia">{{ d.guia }}</div><span *ngIf="!d.ni && !d.guia">—</span></td>
-                      <td>{{ d.fing || '—' }}</td>
+                      <td><div *ngIf="d.ni">{{ d.ni }}<span *ngIf="d.fingSpr" class="new-tag">SPRING</span></div><div class="muted" *ngIf="d.guia">{{ d.guia }}</div><span *ngIf="!d.ni && !d.guia">—</span></td>
+                      <td>{{ d.fing || '—' }}<span *ngIf="d.fingSpr && d.fing" class="new-tag">SPRING</span></td>
                       <td class="muted">{{ notaLinea(d) }}</td>
                     </tr>
                   </ng-template>
