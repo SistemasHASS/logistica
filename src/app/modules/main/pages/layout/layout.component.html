@@ -311,11 +311,11 @@
               <span class="hide-menu"> Reporte de Despachos</span>
             </a>
           </li>
-          <li *ngIf="usuario?.idrol.includes('TILOGIST') || (usuario?.idrol.includes('APLOGIST') && !usuario?.idarea)" class="nav-small-cap">
+          <li *ngIf="usuario?.idrol.includes('TILOGIST')" class="nav-small-cap">
             <i class="ti ti-dots nav-small-cap-icon fs-6"></i>
             <span class="hide-menu"> Aprobaciones</span>
           </li>
-          <li *ngIf="usuario?.idrol.includes('TILOGIST') || (usuario?.idrol.includes('APLOGIST') && !usuario?.idarea)" class="sidebar-item"
+          <li *ngIf="usuario?.idrol.includes('TILOGIST')" class="sidebar-item"
             (click)="toggleSidebar()">
             <a routerLink="./aprobaciones" routerLinkActive="active" class="sidebar-link" aria-expanded="false">
               <span>
@@ -368,7 +368,7 @@
               <span class="hide-menu"> Reporte Aprobaciones Área</span>
             </a>
           </li>
-          <li *ngIf="usuario?.idrol.includes('TILOGIST') || (usuario?.idrol.includes('APLOGIST') && !usuario?.idarea)" class="sidebar-item"
+          <li *ngIf="usuario?.idrol.includes('TILOGIST')" class="sidebar-item"
             (click)="toggleSidebar()">
             <a routerLink="./reporte-aprobados" routerLinkActive="active" class="sidebar-link" aria-expanded="false">
               <span>

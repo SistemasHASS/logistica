@@ -53,6 +53,12 @@ export class LogisticaService {
     return this.http.post<any>(`${this.apiUrl}/reporte-seguimiento-consumos`, data);
   }
 
+  // ============ "MIS REQUERIMIENTOS" DE COMPRA (OPLOGIST/APLOGIST) ============
+
+  reporteMisReqCompra(data: any): Observable<any> {
+    return this.http.post<any>(`${this.apiUrl}/reporte-mis-req-compra`, data);
+  }
+
   listarAccesoReporte(modulo: string, busqueda: string = ''): Observable<any> {
     return this.http.post<any>(`${this.apiUrl}/listar-acceso-reporte`, [{ modulo, busqueda }]);
   }

@@ -15,6 +15,7 @@ import { AlmacenGuard } from './modules/auth/guard/almacen.guard';
 import { AdministradorOAlmacenGuard } from './modules/auth/guard/administrador-o-almacen.guard';
 import { OperativoGuard } from './modules/auth/guard/operativo.guard';
 import { OperativoLogisticoGuard } from './modules/auth/guard/operativo-logistico.guard';
+import { OplogistAplogistGuard } from './modules/auth/guard/oplogist-aplogist.guard';
 import { EmpaqueGuard } from './modules/auth/guard/empaque.guard';
 import { OperativoEmpaqueGuard } from './modules/auth/guard/operativo-empaque.guard';
 import { AdministradorGuard } from './modules/auth/guard/administrador.guard';
@@ -65,6 +66,7 @@ import { AprobacionesAreaComponent } from './modules/main/pages/aprobaciones-are
 import { DashboardAprobacionesAreaComponent } from './modules/main/pages/dashboard-aprobaciones-area/dashboard-aprobaciones-area.component';
 import { ReporteAprobacionesAreaComponent } from './modules/main/pages/reporte-aprobaciones-area/reporte-aprobaciones-area.component';
 import { SeguimientoComprasComponent } from './modules/main/pages/seguimiento-compras/seguimiento-compras.component';
+import { ReporteMisReqCompraComponent } from './modules/main/pages/reporte-mis-req-compra/reporte-mis-req-compra.component';
 import { AnalisisReqCompraComponent } from './modules/main/pages/analisis-req-compra/analisis-req-compra.component';
 import { SeguimientoConsumosComponent } from './modules/main/pages/seguimiento-consumos/seguimiento-consumos.component';
 import { AprobacionesOCComponent } from './modules/main/pages/aprobaciones-oc/aprobaciones-oc.component';
@@ -176,6 +178,7 @@ export const routes: Routes = [
       { path: 'reporte-despachos', component: ReporteDespachosComponent, canActivate: [AlmacenGuard] },
       { path: 'reporte-requerimientos', component: ReporteRequerimientos },
       { path: 'seguimiento-req-compra', component: SeguimientoComprasComponent, canActivate: [OperativoLogisticoGuard] },
+      { path: 'reporte-mis-req-compra', component: ReporteMisReqCompraComponent, canActivate: [OplogistAplogistGuard] },
       { path: 'analisis-req-compra', component: AnalisisReqCompraComponent, canActivate: [OperativoLogisticoGuard] },
       { path: 'seguimiento-req-consumo', component: SeguimientoConsumosComponent, canActivate: [OperativoLogisticoGuard] },
       { path: 'consolidacion-requerimientos', component: ConsolidacionRequerimientosComponent, canActivate: [LogisticoGuard] },

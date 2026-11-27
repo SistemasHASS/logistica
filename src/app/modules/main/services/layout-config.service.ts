@@ -127,8 +127,9 @@ export const ACCORDION_DEFAULT: AccordionGroupConfig[] = [
       { id: 'reporte-despachos',       nombre: 'Reporte de Despachos',     icono: 'icon icon-file-text',  ruta: './reporte-despachos',       activo: true, orden: 3 },
       { id: 'reporte-aprobaciones-area', nombre: 'Reporte Aprobaciones Área', icono: 'icon icon-file-text', ruta: './reporte-aprobaciones-area', activo: true, orden: 4 },
       { id: 'seguimiento-req-compra', nombre: 'Seguimiento Req. Compra', icono: 'icon icon-stack', ruta: './seguimiento-req-compra', activo: true, orden: 5 },
-      { id: 'analisis-req-compra', nombre: 'Análisis Req. Compra', icono: 'icon icon-equalizer', ruta: './analisis-req-compra', activo: true, orden: 6 },
-      { id: 'seguimiento-req-consumo', nombre: 'Seguimiento Req. Consumo', icono: 'icon icon-stack', ruta: './seguimiento-req-consumo', activo: true, orden: 7 },
+      { id: 'reporte-mis-req-compra', nombre: 'Mis Requerimientos', icono: 'icon icon-clipboard', ruta: './reporte-mis-req-compra', activo: true, orden: 6 },
+      { id: 'analisis-req-compra', nombre: 'Análisis Req. Compra', icono: 'icon icon-equalizer', ruta: './analisis-req-compra', activo: true, orden: 7 },
+      { id: 'seguimiento-req-consumo', nombre: 'Seguimiento Req. Consumo', icono: 'icon icon-stack', ruta: './seguimiento-req-consumo', activo: true, orden: 8 },
     ]
   },
 ];
@@ -144,9 +145,9 @@ const MODULOS_POR_ROL: Record<string, string[]> = {
   JEMLOGIST: ['catalogo-items', 'dashboard-jemlogist', 'dashboard-oplogist', 'notificaciones', 'requerimientos', 'solicitudes-compra', 'ordenes-compra', 'consolidacion-compra', 'consolidacion-compras', 'consolidacion-servicios', 'solicitudes-servicio', 'ordenes-servicio', 'cotizaciones', 'conformidad-servicios', 'aprobaciones-oc', 'aprobaciones-os', 'aprobaciones-area', 'reporte-aprobaciones-area', 'seguimiento-req-compra'],
   LOLOGIST:  ['catalogo-items', 'dashboard-oplogist', 'notificaciones', 'parametros', 'requerimientos', 'saldo-requerimiento', 'solicitudes-compra', 'ordenes-compra', 'consolidacion-compra', 'consolidacion-compras', 'consolidacion-servicios', 'solicitudes-servicio', 'ordenes-servicio', 'cotizaciones', 'conformidad-servicios', 'despachos', 'recepcion-mercaderia', 'kardex', 'conformidad-almacen', 'aprobaciones-oc', 'aprobaciones-os', 'reportes-compras', 'reporte-requerimientos', 'reporte-despachos', 'reporte-aprobaciones-area', 'seguimiento-req-compra'],
   EMLOGIST:  ['catalogo-items', 'dashboard-oplogist', 'notificaciones', 'parametros', 'requerimientos', 'conformidad-servicios', 'aprobaciones-area', 'seguimiento-req-compra'],
-  OPLOGIST:  ['catalogo-items', 'dashboard-oplogist', 'notificaciones', 'parametros','requerimientos', 'conformidad-almacen', 'catalogo-items', 'seguimiento-req-compra', 'analisis-req-compra', 'seguimiento-req-consumo'],
+  OPLOGIST:  ['catalogo-items', 'dashboard-oplogist', 'notificaciones', 'parametros','requerimientos', 'conformidad-almacen', 'catalogo-items', 'seguimiento-req-compra', 'reporte-mis-req-compra', 'analisis-req-compra', 'seguimiento-req-consumo'],
   ALLOGIST:  ['catalogo-items', 'dashboard-despacho', 'notificaciones', 'parametros', 'requerimientos', 'despachos', 'recepcion-mercaderia', 'kardex', 'conformidad-almacen', 'reporte-despachos', 'transferencias-almacen', 'seguimiento-req-compra'],
-  APLOGIST:  ['catalogo-items', 'dashboard-oplogist', 'dashboard-aprobaciones-area', 'notificaciones', 'parametros', 'requerimientos', 'aprobaciones-area', 'reporte-aprobaciones-area', 'catalogo-items', 'seguimiento-req-compra', 'analisis-req-compra', 'seguimiento-req-consumo'],
+  APLOGIST:  ['catalogo-items', 'dashboard-oplogist', 'dashboard-aprobaciones-area', 'notificaciones', 'parametros', 'requerimientos', 'aprobaciones-area', 'reporte-aprobaciones-area', 'catalogo-items', 'seguimiento-req-compra', 'reporte-mis-req-compra', 'analisis-req-compra', 'seguimiento-req-consumo'],
   FINANZAS:  ['catalogo-items', 'dashboard-finanzas', 'aprobaciones-oc', 'aprobaciones-os'],
   GERENTE:   ['catalogo-items', 'dashboard-gerencia', 'aprobaciones-gerencia'],
   // GERENTE:   ['catalogo-items', 'dashboard-gerencia', 'aprobaciones-gerencia', 'aprobaciones-oc', 'aprobaciones-os'],
