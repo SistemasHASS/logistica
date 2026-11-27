@@ -146,7 +146,7 @@ const MODULOS_POR_ROL: Record<string, string[]> = {
   EMLOGIST:  ['catalogo-items', 'dashboard-oplogist', 'notificaciones', 'parametros', 'requerimientos', 'conformidad-servicios', 'aprobaciones-area', 'seguimiento-req-compra'],
   OPLOGIST:  ['catalogo-items', 'dashboard-oplogist', 'notificaciones', 'parametros','requerimientos', 'conformidad-almacen', 'catalogo-items', 'seguimiento-req-compra', 'analisis-req-compra', 'seguimiento-req-consumo'],
   ALLOGIST:  ['catalogo-items', 'dashboard-despacho', 'notificaciones', 'parametros', 'requerimientos', 'despachos', 'recepcion-mercaderia', 'kardex', 'conformidad-almacen', 'reporte-despachos', 'transferencias-almacen', 'seguimiento-req-compra'],
-  APLOGIST:  ['catalogo-items', 'dashboard-oplogist', 'dashboard-aprobaciones-area', 'notificaciones', 'aprobaciones-area', 'reporte-aprobaciones-area', 'catalogo-items', 'seguimiento-req-compra', 'analisis-req-compra', 'seguimiento-req-consumo'],
+  APLOGIST:  ['catalogo-items', 'dashboard-oplogist', 'dashboard-aprobaciones-area', 'notificaciones', 'parametros', 'requerimientos', 'aprobaciones-area', 'reporte-aprobaciones-area', 'catalogo-items', 'seguimiento-req-compra', 'analisis-req-compra', 'seguimiento-req-consumo'],
   FINANZAS:  ['catalogo-items', 'dashboard-finanzas', 'aprobaciones-oc', 'aprobaciones-os'],
   GERENTE:   ['catalogo-items', 'dashboard-gerencia', 'aprobaciones-gerencia'],
   // GERENTE:   ['catalogo-items', 'dashboard-gerencia', 'aprobaciones-gerencia', 'aprobaciones-oc', 'aprobaciones-os'],

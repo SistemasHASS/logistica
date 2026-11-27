@@ -15,7 +15,8 @@ export class OperativoEmpaqueGuard implements CanActivate {
       await this.auth.isUsuario() ||
       await this.auth.isEmpaque() ||
       await this.auth.isLogistico() ||
-      await this.auth.isAlmacen()
+      await this.auth.isAlmacen() ||
+      await this.auth.isAprobadorConsumo()
     ) {
       return true;
     }

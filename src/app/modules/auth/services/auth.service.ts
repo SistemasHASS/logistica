@@ -132,6 +132,12 @@ export class AuthService {
     return (user?.idrol ?? '').includes('OPLOGIST');
   }
 
+  //Perfil Aprobador Consumo (APLOGIST) — puede crear requerimientos de consumo
+  async isAprobadorConsumo() {
+    const user = await this.getUser();
+    return (user?.idrol ?? '').includes('APLOGIST');
+  }
+
   //Perfil Sistemas
   async isSistemas() {
     const user = await this.getUser();
