@@ -59,9 +59,13 @@
 
       <div *ngIf="usrPreview() as u" class="usr-preview">
         <div><b>{{ u.nombre }}</b></div>
-        <div class="mini">DNI: {{ u.dni }} · Rol: {{ u.rol || '—' }} · Empresa: {{ u.ruc || '—' }}</div>
-        <div class="mini" *ngIf="u.area">Área: {{ u.area }}</div>
-        <button class="btn-pri" (click)="darAcceso()" [disabled]="guardando()">
+        <div class="mini">DNI: {{ u.dni }} · Rol: {{ u.rol || '—' }}<span *ngIf="u.area"> · Área: {{ u.area }}</span></div>
+        <select class="sel-emp" [(ngModel)]="empresaNueva">
+          <option value="" disabled>— Empresa —</option>
+          <option *ngFor="let e of empresas()" [value]="e.ruc">{{ e.razonSocial || e.nombre }}</option>
+          <option *ngIf="u.ruc && !empresaEnCatalogo(u.ruc)" [value]="u.ruc">{{ u.ruc }}</option>
+        </select>
+        <button class="btn-pri" (click)="darAcceso()" [disabled]="guardando() || !empresaNueva">
           {{ guardando() ? 'Guardando…' : '+ Dar acceso' }}
         </button>
       </div>
@@ -87,7 +91,14 @@
           <tr *ngFor="let a of accesosFiltrados" [class.fila-sel]="usrAreasSel()?.dni===a.dni">
             <td><b>{{ a.dni }}</b></td>
             <td>{{ a.nombre || '—' }}</td>
-            <td class="mini">{{ a.ruc || '—' }}</td>
+            <td>
+              <select class="sel-emp-td" [ngModel]="a.ruc"
+                      (ngModelChange)="cambiarEmpresaAcceso(a, $event)">
+                <option *ngIf="!a.ruc" [ngValue]="null" disabled>—</option>
+                <option *ngFor="let e of empresas()" [ngValue]="e.ruc">{{ e.razonSocial || e.nombre }}</option>
+                <option *ngIf="a.ruc && !empresaEnCatalogo(a.ruc)" [ngValue]="a.ruc">{{ a.ruc }}</option>
+              </select>
+            </td>
             <td><span class="rol">{{ a.rol || '—' }}</span></td>
             <td>
               <label class="switch">
@@ -117,9 +128,20 @@
           propios requerimientos. Al configurar áreas aquí, el usuario solo verá
           requerimientos de esas áreas (más los que él mismo registró).
         </p>
+        <p class="mini" *ngIf="!cargandoAreas() && !areasRuc()">
+          No se pudo determinar la empresa — selecciona una para listar sus áreas.
+        </p>
 
         <div class="alta areas-alta">
-          <select [(ngModel)]="areaNueva" [disabled]="cargandoAreas()">
+          <select class="sel-empresa" [ngModel]="areasRuc()" (ngModelChange)="cambiarEmpresaAreas($event)"
+                  [disabled]="cargandoAreas() || cargandoEmpresas()">
+            <option value="" disabled>— Empresa —</option>
+            <option *ngFor="let e of empresas()" [value]="e.ruc">{{ e.razonSocial || e.nombre }}</option>
+            <option *ngIf="areasRuc() && !empresaEnCatalogo(areasRuc())" [value]="areasRuc()">
+              {{ areasRuc() }}
+            </option>
+          </select>
+          <select [(ngModel)]="areaNueva" [disabled]="cargandoAreas() || !areasRuc()">
             <option value="">— Selecciona área —</option>
             <option *ngFor="let ar of areasDisponibles" [value]="ar.idarea">{{ ar.nombre }}</option>
           </select>
@@ -139,7 +161,8 @@
           </thead>
           <tbody>
             <tr *ngFor="let ar of areasOtorgadas()">
-              <td><b>{{ ar.nombreArea }}</b> <span class="mini">#{{ ar.idarea }}</span></td>
+              <td><b>{{ ar.nombreArea }}</b> <span class="mini">#{{ ar.idarea }}</span>
+                <div class="mini" *ngIf="ar.ruc">{{ nombreEmpresa(ar.ruc) }}</div></td>
               <td class="mini">
                 {{ ar.tipoAmbito === 'FUNDO' ? 'Fundo' : (ar.tipoAmbito === 'ADMINISTRATIVO' ? 'Administrativo' : '—') }}
                 {{ ar.nombreAmbito ? '· ' + ar.nombreAmbito : '' }}

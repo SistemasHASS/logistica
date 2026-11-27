@@ -5,6 +5,7 @@ import { HttpClient } from '@angular/common/http';
 import { lastValueFrom } from 'rxjs';
 import { environment } from '@/environments/environment';
 import { AdminLogisticaAuthService } from '../../auth/services/admin-logistica-auth.service';
+import { EmpresasMaestrasService } from '../../services/empresas-maestras.service';
 
 export interface AccesoReporte {
   id: number;
@@ -24,6 +25,7 @@ export interface AreaAcceso {
   dni: string;
   idarea: number;
   nombreArea: string;
+  ruc: string | null;
   tipoAmbito: string | null;
   nombreAmbito: string | null;
   activo: boolean;
@@ -76,7 +78,11 @@ const MODULOS: ModuloReporte[] = [
 export class AccesosReportesComponent implements OnInit {
   private http = inject(HttpClient);
   private auth = inject(AdminLogisticaAuthService);
+  private empresasSvc = inject(EmpresasMaestrasService);
   private baseUrl = environment.baseUrl;
+
+  empresas = this.empresasSvc.empresas;
+  cargandoEmpresas = this.empresasSvc.cargando;
 
   readonly modulos = MODULOS;
 
@@ -91,6 +97,7 @@ export class AccesosReportesComponent implements OnInit {
   dniNuevo    = '';
   buscandoUsr = signal(false);
   usrPreview  = signal<{ dni: string; nombre: string; ruc: string | null; rol: string | null; area: string | null } | null>(null);
+  empresaNueva = '';
   filtroTxt   = '';
 
   // visibilidad del ítem de menú en el layout principal
@@ -101,11 +108,15 @@ export class AccesosReportesComponent implements OnInit {
   usrAreasSel    = signal<AccesoReporte | null>(null);
   areasOtorgadas = signal<AreaAcceso[]>([]);
   areasCatalogo  = signal<AreaCatalogo[]>([]);
+  areasRuc       = signal<string | null>(null);
   cargandoAreas  = signal(false);
   guardandoArea  = signal(false);
   areaNueva      = '';
 
-  ngOnInit() { this.cargar(); }
+  ngOnInit() {
+    this.cargar();
+    this.empresasSvc.cargarEmpresas();
+  }
 
   get moduloActual(): ModuloReporte {
     return MODULOS.find(m => m.modulo === this.moduloSel()) ?? MODULOS[0];
@@ -192,11 +203,14 @@ export class AccesosReportesComponent implements OnInit {
       );
       if (res && res.dni) {
         this.usrPreview.set(res);
+        this.empresaNueva = res.ruc || '';
       } else {
         this.usrPreview.set({ dni, nombre: '(sin registrar en logística)', ruc: null, rol: null, area: null });
+        this.empresaNueva = this.auth.currentUser()?.ruc || '';
       }
     } catch {
       this.usrPreview.set({ dni, nombre: '(no encontrado)', ruc: null, rol: null, area: null });
+      this.empresaNueva = this.auth.currentUser()?.ruc || '';
     } finally {
       this.buscandoUsr.set(false);
     }
@@ -213,7 +227,7 @@ export class AccesosReportesComponent implements OnInit {
           modulo: this.moduloSel(),
           dni,
           nombre: p?.nombre?.startsWith('(') ? null : p?.nombre ?? null,
-          ruc: p?.ruc ?? null,
+          ruc: this.empresaNueva || p?.ruc || null,
           rol: p?.rol ?? null,
           accion: 'ALTA',
           usuarioAlta: this.auth.currentUser()?.usuario ?? 'admin'
@@ -222,6 +236,7 @@ export class AccesosReportesComponent implements OnInit {
       if (res?.success) {
         this.alerta(`Acceso otorgado a ${dni}`, 'success');
         this.dniNuevo = '';
+        this.empresaNueva = '';
         this.usrPreview.set(null);
         await this.cargar();
       } else {
@@ -231,6 +246,35 @@ export class AccesosReportesComponent implements OnInit {
       this.alerta('Error al guardar el acceso', 'danger');
     } finally {
       this.guardando.set(false);
+    }
+  }
+
+  async cambiarEmpresaAcceso(a: AccesoReporte, ruc: string | null) {
+    if (!ruc || ruc === a.ruc) { this.cargar(); return; }
+    try {
+      const res: any = await lastValueFrom(
+        this.http.post(`${this.baseUrl}/api/logistica/guardar-acceso-reporte`, [{
+          modulo: a.modulo, dni: a.dni, ruc, accion: 'ALTA',
+          usuarioAlta: this.auth.currentUser()?.usuario ?? 'admin'
+        }])
+      );
+      if (res?.success) {
+        this.accesos.update(list => list.map(x => x.id === a.id ? { ...x, ruc } : x));
+        // si el panel de áreas está abierto para este usuario, sigue la empresa elegida
+        if (this.usrAreasSel()?.dni === a.dni) {
+          this.usrAreasSel.set({ ...a, ruc });
+          this.areasRuc.set(ruc);
+          this.areaNueva = '';
+          await this.cargarCatalogoAreas();
+        }
+        this.alerta('Empresa actualizada', 'success');
+      } else {
+        this.alerta(res?.mensaje || 'No se pudo actualizar la empresa', 'danger');
+        this.cargar();
+      }
+    } catch {
+      this.alerta('Error al actualizar la empresa', 'danger');
+      this.cargar();
     }
   }
 
@@ -267,7 +311,12 @@ export class AccesosReportesComponent implements OnInit {
   /* ---------- alcance por áreas ---------- */
 
   get areasDisponibles(): AreaCatalogo[] {
-    const usadas = new Set(this.areasOtorgadas().map(a => a.idarea));
+    // idarea se repite entre empresas: excluir solo las otorgadas de la empresa seleccionada
+    const ruc = this.areasRuc();
+    const usadas = new Set(
+      this.areasOtorgadas()
+        .filter(a => !a.ruc || a.ruc === ruc)
+        .map(a => a.idarea));
     return this.areasCatalogo().filter(a => !usadas.has(a.idarea));
   }
 
@@ -276,23 +325,27 @@ export class AccesosReportesComponent implements OnInit {
     this.usrAreasSel.set(a);
     this.areaNueva = '';
     this.cargandoAreas.set(true);
+    this.areasCatalogo.set([]);
+    this.areasRuc.set(null);
     try {
-      const [otorgadas, catalogo]: any[] = await Promise.all([
+      // Empresa preseleccionada: la configurada en el acceso, luego la del
+      // usuario en logística, luego la del admin, luego la primera del catálogo
+      const [usr] = await Promise.all([
         lastValueFrom(
-          this.http.post(`${this.baseUrl}/api/logistica/listar-areas-acceso-reporte`,
-            [{ modulo: this.moduloSel(), dni: a.dni }])
-        ),
-        lastValueFrom(
-          this.http.post(`${this.baseUrl}/api/logistica/listar-areas`,
-            { ruc: a.ruc || this.auth.currentUser()?.ruc })
-        ).catch(() => [])
+          this.http.post(`${this.baseUrl}/api/logistica/buscar-usuario-por-dni`, [{ dni: a.dni }])
+        ).catch(() => null),
+        this.empresasSvc.cargarEmpresas()
       ]);
-      this.areasOtorgadas.set(Array.isArray(otorgadas) ? otorgadas : []);
-      // ADMIN_listarAreas devuelve { idarea, descripcion, ... } — el combo muestra `nombre`
-      this.areasCatalogo.set(
-        (Array.isArray(catalogo) ? catalogo : [])
-          .map((x: any) => ({ idarea: +x.idarea, nombre: x.nombre ?? x.descripcion ?? `#${x.idarea}` }))
+      const ruc = a.ruc || (usr as any)?.ruc
+        || this.auth.currentUser()?.ruc || this.empresas()[0]?.ruc || null;
+      this.areasRuc.set(ruc);
+
+      const otorgadas: any = await lastValueFrom(
+        this.http.post(`${this.baseUrl}/api/logistica/listar-areas-acceso-reporte`,
+          [{ modulo: this.moduloSel(), dni: a.dni }])
       );
+      this.areasOtorgadas.set(Array.isArray(otorgadas) ? otorgadas : []);
+      await this.cargarCatalogoAreas();
     } catch {
       this.areasOtorgadas.set([]);
       this.alerta('Error al cargar las áreas del usuario', 'danger');
@@ -304,7 +357,41 @@ export class AccesosReportesComponent implements OnInit {
   cerrarAreas() {
     this.usrAreasSel.set(null);
     this.areasOtorgadas.set([]);
+    this.areasCatalogo.set([]);
+    this.areasRuc.set(null);
     this.areaNueva = '';
+  }
+
+  async cambiarEmpresaAreas(ruc: string) {
+    this.areasRuc.set(ruc || null);
+    this.areaNueva = '';
+    this.cargandoAreas.set(true);
+    try {
+      await this.cargarCatalogoAreas();
+    } finally {
+      this.cargandoAreas.set(false);
+    }
+  }
+
+  private async cargarCatalogoAreas() {
+    const ruc = this.areasRuc();
+    if (!ruc) { this.areasCatalogo.set([]); return; }
+    const catalogo: any = await lastValueFrom(
+      this.http.post(`${this.baseUrl}/api/logistica/listar-areas`, { ruc })
+    ).catch(() => []);
+    // ADMIN_listarAreas devuelve { idarea, descripcion, ... } — el combo muestra `nombre`
+    this.areasCatalogo.set(
+      (Array.isArray(catalogo) ? catalogo : [])
+        .map((x: any) => ({ idarea: +x.idarea, nombre: x.nombre ?? x.descripcion ?? `#${x.idarea}` }))
+    );
+  }
+
+  nombreEmpresa(ruc: string | null): string {
+    return ruc ? this.empresasSvc.getNombreEmpresa(ruc) : '';
+  }
+
+  empresaEnCatalogo(ruc: string | null): boolean {
+    return !!ruc && this.empresas().some(e => e.ruc === ruc);
   }
 
   async recargarAreas() {
@@ -325,7 +412,8 @@ export class AccesosReportesComponent implements OnInit {
     try {
       const res: any = await lastValueFrom(
         this.http.post(`${this.baseUrl}/api/logistica/guardar-area-acceso-reporte`, [{
-          modulo: this.moduloSel(), dni: a.dni, idarea, ruc: a.ruc,
+          modulo: this.moduloSel(), dni: a.dni, idarea,
+          ruc: this.areasRuc() || a.ruc,
           accion: 'ALTA',
           usuarioAlta: this.auth.currentUser()?.usuario ?? 'admin'
         }])
@@ -347,7 +435,7 @@ export class AccesosReportesComponent implements OnInit {
     try {
       await lastValueFrom(
         this.http.post(`${this.baseUrl}/api/logistica/guardar-area-acceso-reporte`, [{
-          modulo: ar.modulo, dni: ar.dni, idarea: ar.idarea, accion: 'TOGGLE',
+          modulo: ar.modulo, dni: ar.dni, idarea: ar.idarea, ruc: ar.ruc, accion: 'TOGGLE',
           usuarioAlta: this.auth.currentUser()?.usuario ?? 'admin'
         }])
       );
@@ -363,7 +451,7 @@ export class AccesosReportesComponent implements OnInit {
     try {
       await lastValueFrom(
         this.http.post(`${this.baseUrl}/api/logistica/guardar-area-acceso-reporte`, [{
-          modulo: ar.modulo, dni: ar.dni, idarea: ar.idarea, accion: 'ELIMINAR',
+          modulo: ar.modulo, dni: ar.dni, idarea: ar.idarea, ruc: ar.ruc, accion: 'ELIMINAR',
           usuarioAlta: this.auth.currentUser()?.usuario ?? 'admin'
         }])
       );
