@@ -5,9 +5,10 @@ import { environment } from '@/environments/environment';
 
 export interface ConfigFlujo {
   tipoRequerimiento: string;
-  modo: 'UN_NIVEL' | 'DOS_NIVELES';
+  modo: 'UN_NIVEL' | 'DOS_NIVELES' | 'TRES_NIVELES';
   activo: boolean;
   nivel2Habilitado: string;
+  nivel3Habilitado?: string;
   fechaModificacion?: string;
 }
 
@@ -17,6 +18,18 @@ export interface AprobadorNivel2 {
   documentoidentidad: string;
   nombreCompleto: string;
   rol: 'GERENTE' | 'SUBGERENTE';
+  orden: number;
+  disponible: boolean;
+  activo: boolean;
+  esVigente: boolean;
+}
+
+export interface AprobadorNivel3 {
+  idAprobadorN3: number;
+  ruc: string;
+  documentoidentidad: string;
+  nombreCompleto: string;
+  rol: 'GERENTE_GENERAL' | 'DIRECTORIO' | 'CORPORATIVO';
   orden: number;
   disponible: boolean;
   activo: boolean;
@@ -38,7 +51,7 @@ export class ConfigFlujoAprobacionService {
   guardarConfigFlujo(data: {
     ruc: string;
     tipoRequerimiento: string;
-    modo: 'UN_NIVEL' | 'DOS_NIVELES';
+    modo: 'UN_NIVEL' | 'DOS_NIVELES' | 'TRES_NIVELES';
     activo?: boolean;
     usuario?: string;
   }): Observable<any> {
@@ -64,5 +77,26 @@ export class ConfigFlujoAprobacionService {
 
   toggleDisponibleAprobadorN2(idAprobadorN2: number, disponible: boolean): Observable<any> {
     return this.http.post(`${this.baseUrl}/toggle-disponible-aprobador-n2`, { idAprobadorN2, disponible });
+  }
+
+  // Cadena de aprobadores nivel 3
+  listarAprobadoresNivel3(ruc: string): Observable<any> {
+    return this.http.post(`${this.baseUrl}/listar-aprobadores-nivel3`, { ruc });
+  }
+
+  guardarAprobadorNivel3(data: Partial<AprobadorNivel3> & { usuario?: string }): Observable<any> {
+    return this.http.post(`${this.baseUrl}/guardar-aprobador-nivel3`, data);
+  }
+
+  eliminarAprobadorNivel3(idAprobadorN3: number): Observable<any> {
+    return this.http.post(`${this.baseUrl}/eliminar-aprobador-nivel3`, { idAprobadorN3 });
+  }
+
+  reordenarAprobadorNivel3(ruc: string, idAprobadorN3: number, direccion: -1 | 1): Observable<any> {
+    return this.http.post(`${this.baseUrl}/reordenar-aprobador-nivel3`, { ruc, idAprobadorN3, direccion });
+  }
+
+  toggleDisponibleAprobadorN3(idAprobadorN3: number, disponible: boolean): Observable<any> {
+    return this.http.post(`${this.baseUrl}/toggle-disponible-aprobador-n3`, { idAprobadorN3, disponible });
   }
 }

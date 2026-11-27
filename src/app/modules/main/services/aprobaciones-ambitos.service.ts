@@ -16,6 +16,7 @@ export interface AsignacionAmbito {
   puedeSolicitar?: boolean;
   puedeAprobarN1?: boolean;
   puedeAprobarN2?: boolean;
+  puedeAprobarN3?: boolean;
 }
 
 export interface ContextoAmbito {

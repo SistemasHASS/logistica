@@ -36,6 +36,10 @@ export const adminLogisticaRoutes: Routes = [
         loadComponent: () => import('./tabs/aprobar-gerencia/aprobar-gerencia.component').then(m => m.AprobarGerenciaComponent)
       },
       {
+        path: 'aprobar-nivel3',
+        loadComponent: () => import('./tabs/aprobar-nivel3/aprobar-nivel3.component').then(m => m.AprobarNivel3Component)
+      },
+      {
         path: 'maestros',
         loadComponent: () => import('./tabs/maestros/maestros.component').then(m => m.MaestrosComponent)
       },

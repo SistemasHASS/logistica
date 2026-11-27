@@ -64,6 +64,10 @@ export class AprobacionesAreaComponent implements OnInit {
   // false = bandeja de jefe de área (nivel 1)
   @Input() modoGerencia = false;
 
+  // true = bandeja de Nivel 3 (estados APROBACION2);
+  // la aprobación final de aquí dispara la migración a SPRING
+  @Input() modoNivel3 = false;
+
   // Usuario actual
   usuario: any;
 
@@ -236,12 +240,13 @@ export class AprobacionesAreaComponent implements OnInit {
       }
 
       // Roles globales: acceden sin ser jefe de área (el SP maneja la lógica de áreas)
-      // En modoGerencia el SP valida que el usuario sea el aprobador vigente nivel 2
+      // En modoGerencia/modoNivel3 el SP valida que el usuario sea el aprobador vigente del nivel
       const rolesGlobales = ['ADLOGIST', 'JLOLOGIST', 'JEMLOGIST', 'FINANZAS', 'GERENTE', 'TILOGIST', 'APLOGIST'];
       const esRolGlobal = rolesGlobales.some(r => this.usuario.idrol?.includes(r));
 
       if (
         !this.modoGerencia &&
+        !this.modoNivel3 &&
         !esRolGlobal &&
         (!this.usuario.idarea ||
         (this.usuario.esJefeArea !== 1 && this.usuario.esJefeArea !== true))
@@ -266,10 +271,10 @@ export class AprobacionesAreaComponent implements OnInit {
   async cargarUsuario() {
     this.usuario = await this.dexieService.showUsuario();
 
-    // Bandeja Gerencia: la sesión vigente es la de admin-logistica
+    // Bandeja Gerencia/Nivel 3: la sesión vigente es la de admin-logistica
     // (localStorage), no necesariamente hay usuario en Dexie.
     // Se envía el username; el SP lo resuelve a DNI si hace falta.
-    if (this.modoGerencia) {
+    if (this.modoGerencia || this.modoNivel3) {
       try {
         const adminUser = JSON.parse(localStorage.getItem('admin_logistica_user') || 'null');
         if (adminUser) {
@@ -287,7 +292,7 @@ export class AprobacionesAreaComponent implements OnInit {
   }
 
   async cargarDashboard() {
-    if (!this.usuario || this.modoGerencia) return;
+    if (!this.usuario || this.modoGerencia || this.modoNivel3) return;
 
     this.loadingDashboard = true;
     try {
@@ -575,7 +580,7 @@ export class AprobacionesAreaComponent implements OnInit {
   }
 
   private mapearPendienteAmbito(p: PendienteAmbito): RequerimientoPendiente {
-    const nivel = p.nivel === 2 ? 'N2' : 'N1';
+    const nivel = `N${p.nivel || 1}`;
     return {
       idrequerimiento: p.idrequerimiento,
       ruc: p.ruc,
@@ -590,7 +595,7 @@ export class AprobacionesAreaComponent implements OnInit {
         ? `${p.nombreAmbito} (${nivel})`
         : p.nombreArea,
       estados: p.estados,
-      estado: p.esperaNivelAnterior ? 'ESPERA N1' : 'PENDIENTE',
+      estado: p.esperaNivelAnterior ? `ESPERA N${(p.nivel || 1) - 1}` : 'PENDIENTE',
       fechaCreacion: p.fechaCreacion,
       fecha: p.fechaCreacion,
       idfundo: p.idfundoRequerimiento,
@@ -601,6 +606,26 @@ export class AprobacionesAreaComponent implements OnInit {
       autorizadoActualmente: p.autorizadoActualmente,
       esAutoaprobacion: p.esAutoaprobacion === true || (p.esAutoaprobacion as any) === 1,
     } as RequerimientoPendiente;
+  }
+
+  /** Endpoint de aprobación/rechazo según el nivel de la bandeja activa */
+  private aprobarPorNivel(data: {
+    idrequerimiento: string;
+    documentoidentidad: string;
+    accion: any;
+    comentarios?: string;
+    ruc?: string;
+  }) {
+    return this.modoNivel3
+      ? this.aprobacionesAreaService.aprobarRequerimientoNivel3(data)
+      : this.modoGerencia
+        ? this.aprobacionesAreaService.aprobarRequerimientoGerencia(data)
+        : this.aprobacionesAreaService.aprobarRequerimientoArea(data);
+  }
+
+  /** Estados intermedios que aún no migran a SPRING */
+  private esEstadoIntermedio(estadoFinal: string): boolean {
+    return estadoFinal === 'APROBACION1' || estadoFinal === 'APROBACION2';
   }
 
   cargarRequerimientosPendientes() {
@@ -615,9 +640,11 @@ export class AprobacionesAreaComponent implements OnInit {
       ruc: this.usuario.ruc,
     };
 
-    const obs = this.modoGerencia
-      ? this.aprobacionesAreaService.obtenerRequerimientosPendientesGerencia(data)
-      : this.aprobacionesAreaService.obtenerRequerimientosPendientesArea(data);
+    const obs = this.modoNivel3
+      ? this.aprobacionesAreaService.obtenerRequerimientosPendientesNivel3(data)
+      : this.modoGerencia
+        ? this.aprobacionesAreaService.obtenerRequerimientosPendientesGerencia(data)
+        : this.aprobacionesAreaService.obtenerRequerimientosPendientesArea(data);
 
     obs.subscribe({
         next: async (response) => {
@@ -667,12 +694,14 @@ export class AprobacionesAreaComponent implements OnInit {
     this.loadingMisRequerimientos = true;
     this.misRequerimientos = [];
 
-    // En modoGerencia el tab "Aprobados" muestra lo que este aprobador N2
-    // ya proceso, no la lista de jefe de area.
-    if (this.modoGerencia) {
+    // En modoGerencia/modoNivel3 el tab "Aprobados" muestra lo que este
+    // aprobador del nivel ya procesó, no la lista de jefe de área.
+    if (this.modoGerencia || this.modoNivel3) {
       try {
         const response: any = await lastValueFrom(
-          this.aprobacionesAreaService.obtenerRequerimientosAprobadosGerencia({
+          (this.modoNivel3
+            ? this.aprobacionesAreaService.obtenerRequerimientosAprobadosNivel3
+            : this.aprobacionesAreaService.obtenerRequerimientosAprobadosGerencia)({
             documentoidentidad: this.usuario.documentoidentidad,
             ruc: this.usuario.ruc,
           })
@@ -834,10 +863,7 @@ export class AprobacionesAreaComponent implements OnInit {
             accion: 'APROBADO',
             motivo: esAutoaprobacionSel ? (this.observaciones || '') : (this.observaciones || 'Aprobado'),
           }).toPromise()
-        : await (this.modoGerencia
-          ? this.aprobacionesAreaService.aprobarRequerimientoGerencia(requestAprobacion)
-          : this.aprobacionesAreaService.aprobarRequerimientoArea(requestAprobacion)
-        ).toPromise();
+        : await this.aprobarPorNivel(requestAprobacion).toPromise();
 
       console.log('📤 Respuesta de aprobación:', response);
       this.displayAprobacionModal = false;
@@ -898,10 +924,10 @@ export class AprobacionesAreaComponent implements OnInit {
 
         console.log('🔄 Iniciando sincronización con SPRING...');
 
-        if (estadoFinal === 'APROBACION1') {
-          // Flujo DOS_NIVELES: queda pendiente de Gerencia.
-          // NO migrar a SPRING ni notificar despacho — ocurre en la aprobación nivel 2
-          console.log('ℹ️ Requerimiento quedó en APROBACION1 - pendiente de aprobación de Gerencia');
+        if (this.esEstadoIntermedio(estadoFinal)) {
+          // Flujo multi-nivel: queda pendiente del siguiente nivel.
+          // NO migrar a SPRING ni notificar despacho — ocurre en la aprobación final
+          console.log(`ℹ️ Requerimiento quedó en ${estadoFinal} - pendiente del siguiente nivel`);
         } else if (esAmbitoSeleccionado) {
           // Flujo por ámbitos: se migra a SPRING con el mismo mecanismo del
           // flujo legado y el resultado queda registrado en la cola de efectos.
@@ -1007,10 +1033,7 @@ export class AprobacionesAreaComponent implements OnInit {
             accion: 'RECHAZADO',
             motivo: this.observaciones,
           }).toPromise()
-        : await (this.modoGerencia
-          ? this.aprobacionesAreaService.aprobarRequerimientoGerencia(requestRechazo)
-          : this.aprobacionesAreaService.aprobarRequerimientoArea(requestRechazo)
-        ).toPromise();
+        : await this.aprobarPorNivel(requestRechazo).toPromise();
 
       this.displayAprobacionModal = false;
 
@@ -1119,10 +1142,7 @@ export class AprobacionesAreaComponent implements OnInit {
               accion: 'APROBADO',
               motivo: esAuto ? (this.observacionesMultiple || '') : (this.observacionesMultiple || 'Aprobado'),
             }).toPromise()
-          : await (this.modoGerencia
-            ? this.aprobacionesAreaService.aprobarRequerimientoGerencia(requestAprobacion)
-            : this.aprobacionesAreaService.aprobarRequerimientoArea(requestAprobacion)
-          ).toPromise();
+          : await this.aprobarPorNivel(requestAprobacion).toPromise();
 
         let esExitoso = false;
         let responseItem = null;
@@ -1167,9 +1187,9 @@ export class AprobacionesAreaComponent implements OnInit {
               }).toPromise().catch(() => {});
               console.error(`❌ Error sincronizando requerimiento ${req.idrequerimiento} con SPRING:`, syncError);
             }
-          } else if (estadoFinal === 'APROBACION1') {
-            // Flujo DOS_NIVELES: pendiente de Gerencia, sin migración SPRING aún
-            console.log(`ℹ️ ${req.idrequerimiento} quedó en APROBACION1 - pendiente de Gerencia`);
+          } else if (this.esEstadoIntermedio(estadoFinal)) {
+            // Flujo multi-nivel: pendiente del siguiente nivel, sin migración SPRING aún
+            console.log(`ℹ️ ${req.idrequerimiento} quedó en ${estadoFinal} - pendiente del siguiente nivel`);
           } else {
             // Sincronizar con SPRING igual que en aprobación individual desde modal
             try {
@@ -2689,7 +2709,7 @@ export class AprobacionesAreaComponent implements OnInit {
       const documentoidentidad = String(this.usuario?.documentoidentidad || '').trim();
       if (!idrequerimiento || !ruc || !documentoidentidad) throw new Error('Falta el contexto del requerimiento');
       const respuesta = await firstValueFrom(this.aprobacionesAreaService.consultarStockDetalle({
-        idrequerimiento, ruc, documentoidentidad, modoGerencia: this.modoGerencia
+        idrequerimiento, ruc, documentoidentidad, modoGerencia: this.modoGerencia, modoNivel3: this.modoNivel3
       }).pipe(timeout(30000)));
       if (!vigente()) return;
       if (respuesta?.estado === 'SIN_ALMACEN') {
@@ -2971,10 +2991,7 @@ export class AprobacionesAreaComponent implements OnInit {
         accion: 'APROBADO' as const,
         comentarios,
       };
-      const response = await (this.modoGerencia
-        ? this.aprobacionesAreaService.aprobarRequerimientoGerencia(requestAprobacion)
-        : this.aprobacionesAreaService.aprobarRequerimientoArea(requestAprobacion)
-      ).toPromise();
+      const response = await this.aprobarPorNivel(requestAprobacion).toPromise();
       if (response) {
         const item = Array.isArray(response) ? response[0] : response;
         console.log('📤 Respuesta aprobación detalles:', item);
@@ -2993,10 +3010,10 @@ export class AprobacionesAreaComponent implements OnInit {
         // migración a SPRING para que no quede bloqueado si esta cuelga
         this.displayDetallePendientesModal = false;
 
-        if (estadoFinal === 'APROBACION1') {
-          // Flujo DOS_NIVELES: pendiente de Gerencia, sin migración SPRING aún
-          console.log('ℹ️ Requerimiento quedó en APROBACION1 - pendiente de Gerencia');
-          Swal.fire('Éxito', 'Aprobado nivel 1 - Pendiente de Gerencia', 'success');
+        if (this.esEstadoIntermedio(estadoFinal)) {
+          // Flujo multi-nivel: pendiente del siguiente nivel, sin migración SPRING aún
+          console.log(`ℹ️ Requerimiento quedó en ${estadoFinal} - pendiente del siguiente nivel`);
+          Swal.fire('Éxito', item?.mensaje || 'Requerimiento aprobado - Pendiente del siguiente nivel', 'success');
         } else {
           // Migrar a SPRING tras aprobación exitosa
           let migrado = false;
@@ -3052,17 +3069,14 @@ export class AprobacionesAreaComponent implements OnInit {
         accion: 'RECHAZADO' as const,
         comentarios,
       };
-      const response = await (this.modoGerencia
-        ? this.aprobacionesAreaService.aprobarRequerimientoGerencia(requestRechazo)
-        : this.aprobacionesAreaService.aprobarRequerimientoArea(requestRechazo)
-      ).toPromise();
+      const response = await this.aprobarPorNivel(requestRechazo).toPromise();
       if (response) {
         const item = Array.isArray(response) ? response[0] : response;
         if (!this.esRespuestaExito(item)) {
           Swal.fire('Error', item?.mensaje || 'No se pudo rechazar el requerimiento', 'error');
           return;
         }
-        Swal.fire('Éxito', 'Requerimiento rechazado correctamente', 'success');
+        Swal.fire('Éxito', item?.mensaje || 'Requerimiento rechazado correctamente', 'success');
         this.displayDetallePendientesModal = false;
         await this.cargarRequerimientosPendientes();
         await this.cargarDashboard();

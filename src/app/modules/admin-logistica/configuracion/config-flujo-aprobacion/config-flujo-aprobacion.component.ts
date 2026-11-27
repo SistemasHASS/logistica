@@ -5,7 +5,7 @@ import { TableModule } from 'primeng/table';
 import { DialogModule } from 'primeng/dialog';
 import { TagModule } from 'primeng/tag';
 import Swal from 'sweetalert2';
-import { ConfigFlujoAprobacionService, ConfigFlujo, AprobadorNivel2 } from '../../services/config-flujo-aprobacion.service';
+import { ConfigFlujoAprobacionService, ConfigFlujo, AprobadorNivel2, AprobadorNivel3 } from '../../services/config-flujo-aprobacion.service';
 import { ParametrosService } from '../../tabs/parametros/services/parametros.service';
 import { AdminLogisticaAuthService } from '../../auth/services/admin-logistica-auth.service';
 import { EmpresasMaestrasService } from '../../services/empresas-maestras.service';
@@ -44,20 +44,32 @@ export class ConfigFlujoAprobacionComponent implements OnInit {
   rucSeleccionado = signal<string>('');
   configs = signal<ConfigFlujo[]>([]);
   aprobadores = signal<AprobadorNivel2[]>([]);
+  aprobadoresN3 = signal<AprobadorNivel3[]>([]);
   nivel2Global = signal<boolean>(false);
+  nivel3Global = signal<boolean>(false);
   loading = signal(false);
   loadingAprobadores = signal(false);
+  loadingAprobadoresN3 = signal(false);
   guardando = signal(false);
   guardandoGlobal = signal(false);
+  guardandoGlobalN3 = signal(false);
 
   modalAprobador = signal(false);
   isEditingAprobador = signal(false);
+  modalAprobadorN3 = signal(false);
+  isEditingAprobadorN3 = signal(false);
 
   tiposConfigurables = ['CONSUMO', 'COMPRA', 'SERVICIO'];
 
   rolesNivel2 = [
     { label: 'GERENTE', value: 'GERENTE' },
     { label: 'SUBGERENTE', value: 'SUBGERENTE' }
+  ];
+
+  rolesNivel3 = [
+    { label: 'GERENCIA GENERAL', value: 'GERENTE_GENERAL' },
+    { label: 'DIRECTORIO', value: 'DIRECTORIO' },
+    { label: 'CORPORATIVO', value: 'CORPORATIVO' }
   ];
 
   formAprobador: FormGroup = this.fb.group({
@@ -70,9 +82,20 @@ export class ConfigFlujoAprobacionComponent implements OnInit {
     disponible: [true]
   });
 
+  formAprobadorN3: FormGroup = this.fb.group({
+    idAprobadorN3: [0],
+    ruc: ['', Validators.required],
+    documentoidentidad: ['', Validators.required],
+    nombreCompleto: ['', Validators.required],
+    rol: ['GERENTE_GENERAL', Validators.required],
+    orden: [1, [Validators.required, Validators.min(1)]],
+    disponible: [true]
+  });
+
   private userSignal = this.authSvc.currentUser;
 
   aprobadorVigente = computed(() => this.aprobadores().find(a => a.esVigente));
+  aprobadorVigenteN3 = computed(() => this.aprobadoresN3().find(a => a.esVigente));
 
   get user() {
     return this.userSignal();
@@ -88,12 +111,14 @@ export class ConfigFlujoAprobacionComponent implements OnInit {
     }
     this.cargarConfig();
     this.cargarAprobadores();
+    this.cargarAprobadoresN3();
   }
 
   onEmpresaChange(ruc: string) {
     this.rucSeleccionado.set(ruc);
     this.cargarConfig();
     this.cargarAprobadores();
+    this.cargarAprobadoresN3();
   }
 
   cargarConfig() {
@@ -104,6 +129,7 @@ export class ConfigFlujoAprobacionComponent implements OnInit {
         this.configs.set(data);
         if (data.length > 0) {
           this.nivel2Global.set(data[0].nivel2Habilitado === 'S');
+          this.nivel3Global.set(data[0].nivel3Habilitado === 'S');
         }
         this.loading.set(false);
       },
@@ -129,12 +155,27 @@ export class ConfigFlujoAprobacionComponent implements OnInit {
     });
   }
 
+  cargarAprobadoresN3() {
+    this.loadingAprobadoresN3.set(true);
+    this.configSvc.listarAprobadoresNivel3(this.rucSeleccionado()).subscribe({
+      next: (res) => {
+        const data: AprobadorNivel3[] = Array.isArray(res) ? res : res?.resultado || [];
+        this.aprobadoresN3.set(data);
+        this.loadingAprobadoresN3.set(false);
+      },
+      error: () => {
+        this.loadingAprobadoresN3.set(false);
+        Swal.fire('Error', 'Error al cargar aprobadores nivel 3', 'error');
+      }
+    });
+  }
+
   configDe(tipo: string): ConfigFlujo {
     return this.configs().find(c => c.tipoRequerimiento === tipo)
       || { tipoRequerimiento: tipo, modo: 'UN_NIVEL', activo: true, nivel2Habilitado: 'N' };
   }
 
-  setModo(tipo: string, modo: 'UN_NIVEL' | 'DOS_NIVELES') {
+  setModo(tipo: string, modo: 'UN_NIVEL' | 'DOS_NIVELES' | 'TRES_NIVELES') {
     this.configs.update(list =>
       list.map(c => c.tipoRequerimiento === tipo ? { ...c, modo } : c)
     );
@@ -153,6 +194,21 @@ export class ConfigFlujoAprobacionComponent implements OnInit {
       },
       error: () => {
         this.guardandoGlobal.set(false);
+        Swal.fire('Error', 'Error al actualizar el parámetro global', 'error');
+      }
+    });
+  }
+
+  toggleGlobalN3() {
+    const nuevo = !this.nivel3Global();
+    this.guardandoGlobalN3.set(true);
+    this.parametrosSvc.saveParametro('REQ_NIVEL3_HABILITADO', nuevo ? 'S' : 'N').subscribe({
+      next: () => {
+        this.nivel3Global.set(nuevo);
+        this.guardandoGlobalN3.set(false);
+      },
+      error: () => {
+        this.guardandoGlobalN3.set(false);
         Swal.fire('Error', 'Error al actualizar el parámetro global', 'error');
       }
     });
@@ -324,8 +380,115 @@ export class ConfigFlujoAprobacionComponent implements OnInit {
     return list[list.length - 1]?.idAprobadorN2 === a.idAprobadorN2;
   }
 
+  // =============================================
+  // MANTENEDOR DE CADENA NIVEL 3
+  // =============================================
+
+  abrirCrearAprobadorN3() {
+    this.isEditingAprobadorN3.set(false);
+    const siguienteOrden = this.aprobadoresN3().length + 1;
+    this.formAprobadorN3.reset({
+      idAprobadorN3: 0,
+      ruc: this.rucSeleccionado(),
+      rol: 'GERENTE_GENERAL',
+      orden: siguienteOrden,
+      disponible: true
+    });
+    this.modalAprobadorN3.set(true);
+  }
+
+  abrirEditarAprobadorN3(a: AprobadorNivel3) {
+    this.isEditingAprobadorN3.set(true);
+    this.formAprobadorN3.patchValue({
+      idAprobadorN3: a.idAprobadorN3,
+      ruc: a.ruc,
+      documentoidentidad: a.documentoidentidad,
+      nombreCompleto: a.nombreCompleto,
+      rol: a.rol,
+      orden: a.orden,
+      disponible: a.disponible
+    });
+    this.modalAprobadorN3.set(true);
+  }
+
+  guardarAprobadorN3() {
+    if (this.formAprobadorN3.invalid) {
+      this.formAprobadorN3.markAllAsTouched();
+      return;
+    }
+    const data = {
+      ...this.formAprobadorN3.value,
+      usuario: this.user?.usuario || ''
+    };
+    this.configSvc.guardarAprobadorNivel3(data).subscribe({
+      next: (res) => {
+        const item = Array.isArray(res) ? res[0] : res;
+        if (item && item.success === 0) {
+          Swal.fire('Error', item.mensaje, 'error');
+          return;
+        }
+        this.cerrarModalAprobadorN3();
+        this.cargarAprobadoresN3();
+        Swal.fire({ icon: 'success', title: 'Aprobador guardado correctamente', timer: 2000, showConfirmButton: false });
+      },
+      error: (err) => Swal.fire('Error', err.error?.message || 'Error al guardar aprobador nivel 3', 'error')
+    });
+  }
+
+  eliminarAprobadorN3(a: AprobadorNivel3) {
+    Swal.fire({
+      title: '¿Retirar aprobador?',
+      text: `Se retirará a ${a.nombreCompleto} de la cadena de aprobación nivel 3`,
+      icon: 'warning',
+      showCancelButton: true,
+      confirmButtonText: 'Sí, retirar',
+      cancelButtonText: 'Cancelar'
+    }).then((result) => {
+      if (!result.isConfirmed) return;
+      this.configSvc.eliminarAprobadorNivel3(a.idAprobadorN3).subscribe({
+        next: () => this.cargarAprobadoresN3(),
+        error: (err) => Swal.fire('Error', err.error?.message || 'Error al eliminar aprobador nivel 3', 'error')
+      });
+    });
+  }
+
+  moverAprobadorN3(a: AprobadorNivel3, direccion: -1 | 1) {
+    this.configSvc.reordenarAprobadorNivel3(this.rucSeleccionado(), a.idAprobadorN3, direccion).subscribe({
+      next: () => this.cargarAprobadoresN3(),
+      error: (err) => Swal.fire('Error', err.error?.message || 'Error al reordenar', 'error')
+    });
+  }
+
+  toggleDisponibleN3(a: AprobadorNivel3) {
+    this.configSvc.toggleDisponibleAprobadorN3(a.idAprobadorN3, !a.disponible).subscribe({
+      next: (res) => {
+        const item = Array.isArray(res) ? res[0] : res;
+        if (item?.aprobadorVigente && item.aprobadorVigente !== 'SIN VIGENTE') {
+          console.log('Aprobador vigente:', item.aprobadorVigente);
+        }
+        this.cargarAprobadoresN3();
+      },
+      error: (err) => Swal.fire('Error', err.error?.message || 'Error al cambiar disponibilidad', 'error')
+    });
+  }
+
+  cerrarModalAprobadorN3() {
+    this.modalAprobadorN3.set(false);
+    this.formAprobadorN3.reset();
+  }
+
+  esPrimeroN3(a: AprobadorNivel3): boolean {
+    return this.aprobadoresN3()[0]?.idAprobadorN3 === a.idAprobadorN3;
+  }
+
+  esUltimoN3(a: AprobadorNivel3): boolean {
+    const list = this.aprobadoresN3();
+    return list[list.length - 1]?.idAprobadorN3 === a.idAprobadorN3;
+  }
+
   refresh() {
     this.cargarConfig();
     this.cargarAprobadores();
+    this.cargarAprobadoresN3();
   }
 }

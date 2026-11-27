@@ -596,6 +596,8 @@ export class LayoutComponent {
 
       'aprobaciones-gerencia': 'Aprobación Gerencia',
 
+      'aprobaciones-nivel3': 'Aprobación Nivel 3',
+
       'seguimiento-req-compra': 'Seguimiento Requerimientos de Compra',
       
       'seguimiento-req-consumo': 'Seguimiento Requerimientos de Consumo',

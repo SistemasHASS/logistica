@@ -157,6 +157,7 @@ export class AprobacionesAreaService {
     documentoidentidad: string;
     ruc: string;
     modoGerencia: boolean;
+    modoNivel3?: boolean;
   }): Observable<StockDetalleAprobacion> {
     return this.http.post<StockDetalleAprobacion>(`${this.baseUrl}/api/logistica/consultar-stock-detalle-aprobacion`, data);
   }
@@ -298,6 +299,77 @@ export class AprobacionesAreaService {
     ruc?: string;
   }): Observable<any> {
     return this.http.post(`${this.baseUrl}/api/logistica/aprobar-requerimiento-gerencia`, data);
+  }
+
+  // =============================================
+  // APROBACIÓN NIVEL 3
+  // =============================================
+
+  /**
+   * Bandeja de nivel 3: solo el aprobador vigente N3 de la empresa
+   * recibe los requerimientos en APROBACION2 de todas las áreas
+   */
+  obtenerRequerimientosPendientesNivel3(data: {
+    documentoidentidad: string;
+    ruc?: string;
+  }): Observable<any> {
+    return this.http.post(`${this.baseUrl}/api/logistica/obtener-requerimientos-pendientes-nivel3`, data).pipe(
+      catchError((error) => {
+        if (error.status === 500) {
+          return of({ resultado: [] });
+        }
+        throw error;
+      })
+    );
+  }
+
+  /**
+   * Lista los requerimientos que este aprobador N3 ya procesó
+   * (aprobados o devueltos a gerencia).
+   */
+  obtenerRequerimientosAprobadosNivel3(data: {
+    documentoidentidad: string;
+    ruc?: string;
+  }): Observable<any> {
+    return this.http.post(`${this.baseUrl}/api/logistica/obtener-requerimientos-aprobados-nivel3`, data).pipe(
+      catchError((error) => {
+        if (error.status === 500) {
+          return of({ resultado: [] });
+        }
+        throw error;
+      })
+    );
+  }
+
+  /**
+   * KPIs del dashboard de nivel 3.
+   */
+  dashboardNivel3(data: {
+    documentoidentidad: string;
+    ruc?: string;
+  }): Observable<any> {
+    return this.http.post(`${this.baseUrl}/api/logistica/dashboard-nivel3`, data).pipe(
+      catchError((error) => {
+        if (error.status === 500) {
+          return of({ resultado: [] });
+        }
+        throw error;
+      })
+    );
+  }
+
+  /**
+   * Aprueba o devuelve un requerimiento en nivel 3.
+   * DEVOLVER regresa el requerimiento a la bandeja de gerencia (nivel 2).
+   */
+  aprobarRequerimientoNivel3(data: {
+    idrequerimiento: string;
+    documentoidentidad: string;
+    accion: 'APROBADO' | 'DEVOLVER' | 'RECHAZADO';
+    comentarios?: string;
+    ruc?: string;
+  }): Observable<any> {
+    return this.http.post(`${this.baseUrl}/api/logistica/aprobar-requerimiento-nivel3`, data);
   }
 
   // =============================================
