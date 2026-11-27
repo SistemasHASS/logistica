@@ -68,6 +68,7 @@ export class ConfigFlujoAprobacionComponent implements OnInit {
 
   rolesNivel3 = [
     { label: 'GERENCIA GENERAL', value: 'GERENTE_GENERAL' },
+    { label: 'GERENCIA DE FINANZAS', value: 'GERENCIA_FINANZAS' },
     { label: 'DIRECTORIO', value: 'DIRECTORIO' },
     { label: 'CORPORATIVO', value: 'CORPORATIVO' }
   ];
