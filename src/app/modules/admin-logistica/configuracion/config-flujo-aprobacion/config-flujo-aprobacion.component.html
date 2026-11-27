@@ -3,7 +3,7 @@
   <div class="d-flex justify-content-between align-items-center mb-4">
     <div>
       <h4 class="m-0 fw-bold">Configuración de Flujo de Aprobación por Niveles</h4>
-      <small class="text-muted">Activa el segundo nivel de aprobación (Gerencia) por empresa y tipo de requerimiento</small>
+      <small class="text-muted">Activa los niveles de aprobación adicionales (Gerencia y Nivel 3) por empresa y tipo de requerimiento</small>
     </div>
     <button class="btn btn-outline-secondary" (click)="refresh()">
       <i class="bx bx-refresh"></i>
@@ -72,17 +72,33 @@
     </div>
   </div>
 
+  <!-- Switch global nivel 3 -->
+  <div class="card mb-3 border-info">
+    <div class="card-body py-3 d-flex justify-content-between align-items-center">
+      <div>
+        <label class="fw-semibold mb-0">
+          <i class="bx bx-toggle-right me-1 text-info"></i>Aprobación nivel 3 habilitada (global)
+        </label>
+        <div><small class="text-muted">Interruptor de emergencia: si está apagado, los flujos de tres niveles operan como dos niveles sin perder la configuración.</small></div>
+      </div>
+      <div class="form-check form-switch fs-4">
+        <input class="form-check-input" type="checkbox" role="switch" id="chkNivel3Global"
+               [checked]="nivel3Global()" (change)="toggleGlobalN3()" [disabled]="guardandoGlobalN3()">
+      </div>
+    </div>
+  </div>
+
   <!-- Cards por tipo -->
   <div class="row g-3 mb-3">
     @for (tipo of tiposConfigurables; track tipo) {
       <div class="col-md-4">
-        <div class="card h-100" [class.border-success]="configDe(tipo).modo === 'DOS_NIVELES'">
+        <div class="card h-100" [class.border-success]="configDe(tipo).modo === 'DOS_NIVELES'" [class.border-info]="configDe(tipo).modo === 'TRES_NIVELES'">
           <div class="card-body">
             <div class="d-flex justify-content-between align-items-center mb-3">
               <h6 class="m-0 fw-bold">{{ tipo }}</h6>
               <p-tag
-                [value]="configDe(tipo).modo === 'DOS_NIVELES' ? 'Dos niveles' : 'Un nivel'"
-                [severity]="configDe(tipo).modo === 'DOS_NIVELES' ? 'success' : 'secondary'">
+                [value]="configDe(tipo).modo === 'TRES_NIVELES' ? 'Tres niveles' : (configDe(tipo).modo === 'DOS_NIVELES' ? 'Dos niveles' : 'Un nivel')"
+                [severity]="configDe(tipo).modo === 'TRES_NIVELES' ? 'info' : (configDe(tipo).modo === 'DOS_NIVELES' ? 'success' : 'secondary')">
               </p-tag>
             </div>
 
@@ -94,7 +110,7 @@
                 Un nivel <small class="text-muted">(flujo actual: solo jefe de área)</small>
               </label>
             </div>
-            <div class="form-check">
+            <div class="form-check mb-2">
               <input class="form-check-input" type="radio" [id]="'d-' + tipo" [name]="'modo-' + tipo"
                      [checked]="configDe(tipo).modo === 'DOS_NIVELES'"
                      (change)="setModo(tipo, 'DOS_NIVELES')">
@@ -102,11 +118,21 @@
                 Dos niveles <small class="text-muted">(jefe de área → gerencia)</small>
               </label>
             </div>
+            <div class="form-check">
+              <input class="form-check-input" type="radio" [id]="'t-' + tipo" [name]="'modo-' + tipo"
+                     [checked]="configDe(tipo).modo === 'TRES_NIVELES'"
+                     (change)="setModo(tipo, 'TRES_NIVELES')">
+              <label class="form-check-label" [for]="'t-' + tipo">
+                Tres niveles <small class="text-muted">(jefe → gerencia → nivel 3)</small>
+              </label>
+            </div>
 
             <hr>
             <small class="text-muted d-block">
               <i class="bx bx-git-branch me-1"></i>
-              @if (configDe(tipo).modo === 'DOS_NIVELES') {
+              @if (configDe(tipo).modo === 'TRES_NIVELES') {
+                Jefe → <b>APROBACION1</b> → Gerencia → <b>APROBACION2</b> → Nivel 3 → <b>APROBADO</b>
+              } @else if (configDe(tipo).modo === 'DOS_NIVELES') {
                 Jefe de área → <b>APROBACION1</b> → Gerencia → <b>APROBADO</b>
               } @else {
                 Jefe de área → <b>APROBADO</b>
@@ -229,6 +255,102 @@
     </div>
   </div>
 
+  <!-- Cadena de aprobadores nivel 3 -->
+  <div class="card mt-3">
+    <div class="card-body">
+      <div class="d-flex justify-content-between align-items-center mb-3">
+        <div>
+          <h6 class="m-0 fw-bold">
+            <i class="bx bx-git-repo-forked me-1 text-info"></i>Aprobadores Nivel 3 — cadena de delegación
+          </h6>
+          <small class="text-muted">
+            Aprueba después de Gerencia; solo con este nivel el requerimiento viaja a SPRING.
+            @if (aprobadorVigenteN3()) {
+              <span class="text-success fw-semibold"> Vigente: {{ aprobadorVigenteN3()!.nombreCompleto }}</span>
+            } @else if (aprobadoresN3().length > 0) {
+              <span class="text-danger fw-semibold"> Sin aprobador vigente</span>
+            }
+          </small>
+        </div>
+        <button class="btn btn-info btn-sm" (click)="abrirCrearAprobadorN3()">
+          <i class="bx bx-plus me-1"></i>Nuevo aprobador
+        </button>
+      </div>
+
+      <p-table
+        [value]="aprobadoresN3()"
+        [loading]="loadingAprobadoresN3()"
+        [paginator]="true"
+        [rows]="10"
+        [showCurrentPageReport]="true"
+        [rowsPerPageOptions]="[10, 25, 50]"
+        currentPageReportTemplate="Mostrando {first} a {last} de {totalRecords} aprobadores"
+        styleClass="p-datatable-sm">
+        <ng-template pTemplate="header">
+          <tr>
+            <th style="width:60px">Orden</th>
+            <th>DNI</th>
+            <th>Nombre</th>
+            <th>Rol</th>
+            <th>Disponible</th>
+            <th>Estado</th>
+            <th class="text-end">Acciones</th>
+          </tr>
+        </ng-template>
+        <ng-template pTemplate="body" let-a>
+          <tr>
+            <td>
+              <div class="d-flex align-items-center gap-1">
+                <button class="btn btn-sm btn-outline-secondary px-1 py-0" (click)="moverAprobadorN3(a, -1)" [disabled]="esPrimeroN3(a)">
+                  <i class="bx bx-up-arrow-alt"></i>
+                </button>
+                <button class="btn btn-sm btn-outline-secondary px-1 py-0" (click)="moverAprobadorN3(a, 1)" [disabled]="esUltimoN3(a)">
+                  <i class="bx bx-down-arrow-alt"></i>
+                </button>
+                <span class="ms-1 fw-semibold">{{ a.orden }}</span>
+              </div>
+            </td>
+            <td>{{ a.documentoidentidad }}</td>
+            <td>
+              {{ a.nombreCompleto }}
+              @if (a.esVigente) {
+                <p-tag value="Aprueba ahora" severity="success" styleClass="ms-2"></p-tag>
+              }
+            </td>
+            <td>
+              <p-tag [value]="a.rol" [severity]="a.rol === 'GERENTE_GENERAL' ? 'info' : 'secondary'"></p-tag>
+            </td>
+            <td>
+              <div class="form-check form-switch">
+                <input class="form-check-input" type="checkbox" role="switch"
+                       [checked]="a.disponible" (change)="toggleDisponibleN3(a)">
+              </div>
+            </td>
+            <td>
+              <p-tag [value]="a.disponible ? 'Disponible' : 'No disponible'" [severity]="a.disponible ? 'success' : 'warn'"></p-tag>
+            </td>
+            <td class="text-end">
+              <button class="btn btn-sm btn-outline-primary me-2" (click)="abrirEditarAprobadorN3(a)">
+                <i class="bx bx-edit"></i>
+              </button>
+              <button class="btn btn-sm btn-outline-danger" (click)="eliminarAprobadorN3(a)">
+                <i class="bx bx-trash"></i>
+              </button>
+            </td>
+          </tr>
+        </ng-template>
+        <ng-template pTemplate="emptymessage">
+          <tr>
+            <td colspan="7" class="text-center py-4">
+              <i class="bx bx-user-x text-muted" style="font-size: 48px;"></i>
+              <p class="text-muted mt-2">No hay aprobadores nivel 3 registrados en esta empresa</p>
+            </td>
+          </tr>
+        </ng-template>
+      </p-table>
+    </div>
+  </div>
+
   <!-- Modal aprobador -->
   <p-dialog
     [header]="isEditingAprobador() ? 'Editar aprobador' : 'Nuevo aprobador nivel 2'"
@@ -278,6 +400,60 @@
         <button type="button" class="btn btn-outline-secondary" (click)="cerrarModalAprobador()">Cancelar</button>
         <button type="button" class="btn btn-primary" (click)="guardarAprobador()">
           <i class="bx bx-save me-2"></i>{{ isEditingAprobador() ? 'Actualizar' : 'Guardar' }}
+        </button>
+      </div>
+    </ng-template>
+  </p-dialog>
+
+  <!-- Modal aprobador nivel 3 -->
+  <p-dialog
+    [header]="isEditingAprobadorN3() ? 'Editar aprobador' : 'Nuevo aprobador nivel 3'"
+    [(visible)]="modalAprobadorN3"
+    [modal]="true"
+    [style]="{width: '480px'}"
+    [draggable]="false"
+    [resizable]="false">
+    <form [formGroup]="formAprobadorN3">
+      <div class="mb-3">
+        <label class="form-label">DNI *</label>
+        <input type="text" class="form-control" formControlName="documentoidentidad"
+               [class.is-invalid]="formAprobadorN3.get('documentoidentidad')?.invalid && formAprobadorN3.get('documentoidentidad')?.touched">
+        @if (formAprobadorN3.get('documentoidentidad')?.invalid && formAprobadorN3.get('documentoidentidad')?.touched) {
+          <div class="invalid-feedback">DNI requerido</div>
+        }
+      </div>
+      <div class="mb-3">
+        <label class="form-label">Nombre completo *</label>
+        <input type="text" class="form-control" formControlName="nombreCompleto"
+               [class.is-invalid]="formAprobadorN3.get('nombreCompleto')?.invalid && formAprobadorN3.get('nombreCompleto')?.touched">
+        @if (formAprobadorN3.get('nombreCompleto')?.invalid && formAprobadorN3.get('nombreCompleto')?.touched) {
+          <div class="invalid-feedback">Nombre requerido</div>
+        }
+      </div>
+      <div class="row mb-3">
+        <div class="col-6">
+          <label class="form-label">Rol *</label>
+          <select class="form-select" formControlName="rol">
+            @for (r of rolesNivel3; track r.value) {
+              <option [value]="r.value">{{ r.label }}</option>
+            }
+          </select>
+        </div>
+        <div class="col-6">
+          <label class="form-label">Orden *</label>
+          <input type="number" class="form-control" formControlName="orden" min="1">
+        </div>
+      </div>
+      <div class="form-check">
+        <input type="checkbox" class="form-check-input" id="chkDisponibleN3" formControlName="disponible">
+        <label class="form-check-label" for="chkDisponibleN3">Disponible para aprobar</label>
+      </div>
+    </form>
+    <ng-template pTemplate="footer">
+      <div class="d-flex justify-content-end gap-2">
+        <button type="button" class="btn btn-outline-secondary" (click)="cerrarModalAprobadorN3()">Cancelar</button>
+        <button type="button" class="btn btn-info" (click)="guardarAprobadorN3()">
+          <i class="bx bx-save me-2"></i>{{ isEditingAprobadorN3() ? 'Actualizar' : 'Guardar' }}
         </button>
       </div>
     </ng-template>

@@ -5,10 +5,12 @@ import { ParametrosComponent } from './modules/main/pages/parametros/parametros.
 import { RequerimientosComponent } from './modules/main/pages/requerimientos/requerimientos.component';
 import { AprobacionesComponent } from './modules/main/pages/aprobaciones/aprobaciones.component';
 import { AprobacionesGerenciaComponent } from './modules/main/pages/aprobaciones-gerencia/aprobaciones-gerencia.component';
+import { AprobacionesNivel3Component } from './modules/main/pages/aprobaciones-nivel3/aprobaciones-nivel3.component';
 import { DashboardGerenciaComponent } from './modules/main/pages/dashboard-gerencia/dashboard-gerencia.component';
 import { NotificacionesListaComponent } from './modules/main/pages/notificaciones-lista/notificaciones-lista.component';
 import { AprobadorGuard } from './modules/auth/guard/aprobador.guard';
 import { AprobadorNivel2Guard } from './modules/auth/guard/aprobador-nivel2.guard';
+import { AprobadorNivel3Guard } from './modules/auth/guard/aprobador-nivel3.guard';
 import { AlmacenGuard } from './modules/auth/guard/almacen.guard';
 import { AdministradorOAlmacenGuard } from './modules/auth/guard/administrador-o-almacen.guard';
 import { OperativoGuard } from './modules/auth/guard/operativo.guard';
@@ -161,6 +163,7 @@ export const routes: Routes = [
       { path: 'ordenes-servicio', component: OrdenesServicioComponent, canActivate: [LogisticoGuard] },
       { path: 'aprobaciones-area', component: AprobacionesAreaComponent, canActivate: [AprobadorGuard] },
       { path: 'aprobaciones-gerencia', component: AprobacionesGerenciaComponent, canActivate: [AprobadorNivel2Guard] },
+      { path: 'aprobaciones-nivel3', component: AprobacionesNivel3Component, canActivate: [AprobadorNivel3Guard] },
       { path: 'dashboard-gerencia', component: DashboardGerenciaComponent, canActivate: [AprobadorGuard] },
       { path: 'reporte-aprobaciones-area', component: ReporteAprobacionesAreaComponent, canActivate: [AprobadorGuard] },
       { path: 'reporte-aprobados', component: ReporteAprobadosComponent, canActivate: [AprobadorGuard] },

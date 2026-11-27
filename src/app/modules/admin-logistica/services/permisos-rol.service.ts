@@ -30,6 +30,7 @@ export const MODULOS_MENU: ModuloMenu[] = [
   { route: 'aprobar-sc',            label: 'Aprobar Solicitud Compra',   icon: 'bx bx-shopping-bag', clavePermiso: 'ADMINLG_MENU_APROBAR_SC' },
   { route: 'aprobar-ss',            label: 'Aprobar Solicitud Servicio', icon: 'bx bx-file-find',    clavePermiso: 'ADMINLG_MENU_APROBAR_SS' },
   { route: 'aprobar-gerencia',      label: 'Aprobar Gerencia',           icon: 'bx bx-check-double', clavePermiso: 'ADMINLG_MENU_APROBAR_GERENCIA' },
+  { route: 'aprobar-nivel3',        label: 'Aprobar Nivel 3',            icon: 'bx bx-check-shield', clavePermiso: 'ADMINLG_MENU_APROBAR_NIVEL3' },
   { route: 'maestros',              label: 'Maestros',                   icon: 'bx bx-equalizer',    clavePermiso: 'ADMINLG_MENU_MAESTROS' },
   { route: 'proveedores',           label: 'Gestión Proveedores',        icon: 'bx bx-store',        clavePermiso: 'ADMINLG_MENU_PROVEEDORES' },
   { route: 'usuarios',              label: 'Usuarios',                   icon: 'bx bx-user',         clavePermiso: 'ADMINLG_MENU_USUARIOS' },

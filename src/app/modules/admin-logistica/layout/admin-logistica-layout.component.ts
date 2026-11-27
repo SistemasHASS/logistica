@@ -103,6 +103,7 @@ export class AdminLogisticaLayoutComponent implements OnInit {
     { route: 'aprobar-sc',            label: 'Aprobar Solicitud Compra',   icon: 'bx bx-shopping-bag', clave: 'ADMINLG_MENU_APROBAR_SC',      fallback: () => !this.isJefeLogistica() },
     { route: 'aprobar-ss',            label: 'Aprobar Solicitud Servicio', icon: 'bx bx-file-find',    clave: 'ADMINLG_MENU_APROBAR_SS',      fallback: () => !this.isJefeLogistica() },
     { route: 'aprobar-gerencia',      label: 'Aprobar Gerencia',           icon: 'bx bx-check-double', clave: 'ADMINLG_MENU_APROBAR_GERENCIA',fallback: () => true },
+    { route: 'aprobar-nivel3',        label: 'Aprobar Nivel 3',            icon: 'bx bx-check-shield', clave: 'ADMINLG_MENU_APROBAR_NIVEL3',  fallback: () => true },
     { route: 'maestros',              label: 'Maestros',                   icon: 'bx bx-equalizer',    clave: 'ADMINLG_MENU_MAESTROS',        fallback: () => true },
     { route: 'proveedores',           label: 'Gestión Proveedores',        icon: 'bx bx-store',        clave: 'ADMINLG_MENU_PROVEEDORES',     fallback: () => true },
     { route: 'usuarios',              label: 'Usuarios',                   icon: 'bx bx-user',         clave: 'ADMINLG_MENU_USUARIOS',        fallback: () => this.authService.canCreateUsers() },

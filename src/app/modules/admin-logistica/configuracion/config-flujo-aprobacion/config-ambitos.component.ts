@@ -52,7 +52,7 @@ export class ConfigAmbitosComponent implements OnChanges {
   };
   readonly tabs = [
     { id: 'estructura', nombre: '1. Estructura' }, { id: 'asignaciones', nombre: '2. Asignaciones' },
-    { id: 'reglas', nombre: '3. Reglas N1/N2' }, { id: 'simulador', nombre: 'Simulador' }, { id: 'auditoria', nombre: 'Auditoría' }
+    { id: 'reglas', nombre: '3. Reglas N1/N2/N3' }, { id: 'simulador', nombre: 'Simulador' }, { id: 'auditoria', nombre: 'Auditoría' }
   ];
 
   ngOnChanges() {
@@ -261,7 +261,7 @@ export class ConfigAmbitosComponent implements OnChanges {
       idFundoMaestro: null, empresaFundoMaestro: null, activo: true };
   }
   nuevaAsignacion(): AsignacionAmbito {
-    return { idAreaAmbito: 0, documentoidentidad: '', puedeSolicitar: true, puedeAprobarN1: false, puedeAprobarN2: false,
+    return { idAreaAmbito: 0, documentoidentidad: '', puedeSolicitar: true, puedeAprobarN1: false, puedeAprobarN2: false, puedeAprobarN3: false,
       activo: true, vigenteDesde: this.vigenteDesde(), vigenteHasta: null };
   }
   nuevaRegla(): ReglaAmbito {

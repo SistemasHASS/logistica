@@ -33,6 +33,7 @@ export interface AsignacionAmbito {
   puedeSolicitar: boolean;
   puedeAprobarN1: boolean;
   puedeAprobarN2: boolean;
+  puedeAprobarN3?: boolean;
   activo: boolean;
   vigenteDesde: string;
   vigenteHasta: string | null;
@@ -108,6 +109,7 @@ export interface SimulacionRutaAmbito {
   niveles: number | null;
   responsableN1: string | null;
   responsableN2: string | null;
+  responsableN3?: string | null;
   omitirN1: boolean;
   autoaprobacion?: boolean;
   valido: boolean;

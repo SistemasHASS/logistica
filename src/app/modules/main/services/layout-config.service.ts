@@ -3,6 +3,7 @@ import { HttpClient } from '@angular/common/http';
 import { lastValueFrom } from 'rxjs';
 import { environment } from 'src/environments/environment';
 import { AprobadorNivel2Service } from './aprobador-nivel2.service';
+import { AprobadorNivel3Service } from './aprobador-nivel3.service';
 import { ReporteMenuService } from './reporte-menu.service';
 
 export type MenuType = 'accordion' | 'nav' | 'list' | 'default';
@@ -115,6 +116,7 @@ export const ACCORDION_DEFAULT: AccordionGroupConfig[] = [
       { id: 'aprobaciones-os', nombre: 'Aprobación OS', icono: 'icon icon-file-check', ruta: './aprobaciones-os', activo: true, orden: 2 },
       { id: 'aprobaciones-area', nombre: 'Aprobaciones por Área', icono: 'icon icon-circle', ruta: './aprobaciones-area', activo: true, orden: 3 },
       { id: 'aprobaciones-gerencia', nombre: 'Aprobación Gerencia', icono: 'icon icon-user-check', ruta: './aprobaciones-gerencia', activo: true, orden: 4 },
+      { id: 'aprobaciones-nivel3', nombre: 'Aprobación Nivel 3', icono: 'icon icon-badge-check', ruta: './aprobaciones-nivel3', activo: true, orden: 5 },
     ]
   },
   {
@@ -178,6 +180,7 @@ function getRolesArray(idrol: string): string[] {
 export class LayoutConfigService {
   private readonly http = inject(HttpClient);
   private readonly aprobadorNivel2 = inject(AprobadorNivel2Service);
+  private readonly aprobadorNivel3 = inject(AprobadorNivel3Service);
   private readonly reporteMenu = inject(ReporteMenuService);
   private readonly baseUrl = environment.baseUrl;
 
@@ -210,6 +213,8 @@ export class LayoutConfigService {
           lastValueFrom(this.http.post<any[]>(`${this.baseUrl}/api/configmenu/listar`, b)))),
         // Verifica si el usuario es aprobador nivel 2 (inyecta el item de gerencia en el menú)
         this.aprobadorNivel2.verificar(),
+        // Verifica si el usuario es aprobador nivel 3 (inyecta el item nivel 3 en el menú)
+        this.aprobadorNivel3.verificar(),
         // Resuelve qué ítems de reportes restringidos ocultar del menú (por config + DNI)
         this.reporteMenu.verificar()
       ]);
@@ -447,12 +452,12 @@ export class LayoutConfigService {
     if (menu && menu.length > 0) {
       // Respetar exactamente el menú configurado en BD
       console.log('[LayoutConfig] Menú final desde BD:', menu.length, 'grupos');
-      return this.conItemGerencia(filtrarOcultos ? this.sinItemsOcultos(menu) : menu);
+      return this.conItemsNivelesSuperiores(filtrarOcultos ? this.sinItemsOcultos(menu) : menu);
     }
 
     // Fallback: menú filtrado según módulos permitidos del rol
     console.log('[LayoutConfig] Fallback a default filtrado por rol');
-    return this.conItemGerencia(filtrarOcultos ? this.sinItemsOcultos(getMenuDefaultParaRol(idrol)) : getMenuDefaultParaRol(idrol));
+    return this.conItemsNivelesSuperiores(filtrarOcultos ? this.sinItemsOcultos(getMenuDefaultParaRol(idrol)) : getMenuDefaultParaRol(idrol));
   }
 
   /**
@@ -468,25 +473,47 @@ export class LayoutConfigService {
   }
 
   /**
+   * Inyecta los ítems de niveles superiores (Gerencia N2 y Nivel 3) cuando el
+   * usuario pertenece a esas cadenas por DNI, aunque su rol no tenga el módulo.
+   * No muta el menú original (puede venir de los signals en memoria).
+   */
+  private conItemsNivelesSuperiores(menu: AccordionGroupConfig[]): AccordionGroupConfig[] {
+    return this.conItemNivel3(this.conItemGerencia(menu));
+  }
+
+  /**
    * Inyecta el item "Aprobación Gerencia" cuando el usuario pertenece a la
    * cadena nivel 2 por DNI, aunque su rol no tenga el módulo asignado.
    * No muta el menú original (puede venir de los signals en memoria).
    */
   private conItemGerencia(menu: AccordionGroupConfig[]): AccordionGroupConfig[] {
     if (!this.aprobadorNivel2.estado().esAprobador) return menu;
+    return this.inyectarItemAprobaciones(menu, 'aprobaciones-gerencia');
+  }
 
+  /**
+   * Inyecta el item "Aprobación Nivel 3" cuando el usuario pertenece a la
+   * cadena nivel 3 por DNI, aunque su rol no tenga el módulo asignado.
+   */
+  private conItemNivel3(menu: AccordionGroupConfig[]): AccordionGroupConfig[] {
+    if (!this.aprobadorNivel3.estado().esAprobador) return menu;
+    return this.inyectarItemAprobaciones(menu, 'aprobaciones-nivel3');
+  }
+
+  /** Inserta (si falta) un ítem del grupo "aprobaciones" copiado del menú default */
+  private inyectarItemAprobaciones(menu: AccordionGroupConfig[], idItem: string): AccordionGroupConfig[] {
     const grupoDefault = ACCORDION_DEFAULT.find(g => g.id === 'aprobaciones');
-    const itemGerencia = grupoDefault?.items.find(i => i.id === 'aprobaciones-gerencia');
-    if (!grupoDefault || !itemGerencia) return menu;
+    const item = grupoDefault?.items.find(i => i.id === idItem);
+    if (!grupoDefault || !item) return menu;
 
     const idx = menu.findIndex(g => g.id === 'aprobaciones');
     if (idx >= 0) {
-      if (menu[idx].items.some(i => i.id === 'aprobaciones-gerencia')) return menu;
+      if (menu[idx].items.some(i => i.id === idItem)) return menu;
       const copia = [...menu];
-      copia[idx] = { ...menu[idx], activo: true, items: [...menu[idx].items, { ...itemGerencia }] };
+      copia[idx] = { ...menu[idx], activo: true, items: [...menu[idx].items, { ...item }] };
       return copia;
     }
-    return [...menu, { ...grupoDefault, items: [{ ...itemGerencia }] }];
+    return [...menu, { ...grupoDefault, items: [{ ...item }] }];
   }
 
   /** Guarda la configuración de menú para un rol */

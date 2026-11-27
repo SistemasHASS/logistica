@@ -130,6 +130,7 @@
             <label><input name="solicitar" type="checkbox" [(ngModel)]="asignacion.puedeSolicitar"> Crear requerimientos</label>
             <label><input name="n1" type="checkbox" [(ngModel)]="asignacion.puedeAprobarN1"> Aprobar N1</label>
             <label><input name="n2" type="checkbox" [(ngModel)]="asignacion.puedeAprobarN2"> Aprobar N2</label>
+            <label><input name="n3" type="checkbox" [(ngModel)]="asignacion.puedeAprobarN3"> Aprobar N3</label>
             <label><input name="activo" type="checkbox" [(ngModel)]="asignacion.activo"> Asignación activa</label>
           </div>
           <div class="col-12 d-flex gap-2"><button class="btn btn-primary btn-sm" [disabled]="asignacionForm.invalid || !asignacion.idAreaAmbito || !motivo.trim()">Guardar asignación</button>
@@ -140,7 +141,7 @@
           styleClass="p-datatable-sm">
           <ng-template pTemplate="header"><tr><th>Persona</th><th>Área / ámbito</th><th>Permisos</th><th>Estado</th><th>Acción</th></tr></ng-template>
           <ng-template pTemplate="body" let-item>
-            <tr><td>{{ item.documentoidentidad }}</td><td>{{ nombreAreaAmbito(item.idAreaAmbito) }}</td><td>{{ item.puedeSolicitar ? 'Solicitar ' : '' }}{{ item.puedeAprobarN1 ? 'N1 ' : '' }}{{ item.puedeAprobarN2 ? 'N2' : '' }}</td>
+            <tr><td>{{ item.documentoidentidad }}</td><td>{{ nombreAreaAmbito(item.idAreaAmbito) }}</td><td>{{ item.puedeSolicitar ? 'Solicitar ' : '' }}{{ item.puedeAprobarN1 ? 'N1 ' : '' }}{{ item.puedeAprobarN2 ? 'N2 ' : '' }}{{ item.puedeAprobarN3 ? 'N3' : '' }}</td>
               <td>{{ item.activo ? 'Activa' : 'Inactiva' }}</td><td><button type="button" class="btn btn-outline-primary btn-sm" (click)="editarAsignacion(item)">Editar asignación</button></td></tr>
           </ng-template>
           <ng-template pTemplate="emptymessage"><tr><td colspan="5" class="text-center py-3 text-muted">No hay asignaciones.</td></tr></ng-template>
@@ -167,13 +168,13 @@
             </select>
           </label>
           <label class="col-md-3 form-label">Requerimiento<select name="req" class="form-select" [(ngModel)]="regla.tipoRequerimiento" required><option>CONSUMO</option><option>COMPRA</option><option>SERVICIO</option></select></label>
-          <label class="col-md-2 form-label">Niveles<select name="niveles" class="form-select" [(ngModel)]="regla.niveles"><option [ngValue]="1">Uno</option><option [ngValue]="2">Dos</option></select></label>
+          <label class="col-md-2 form-label">Niveles<select name="niveles" class="form-select" [(ngModel)]="regla.niveles"><option [ngValue]="1">Uno</option><option [ngValue]="2">Dos</option><option [ngValue]="3">Tres</option></select></label>
           <label class="col-md-5 form-label">Vigente desde<input name="desde" type="datetime-local" class="form-control" [(ngModel)]="regla.vigenteDesde" required></label>
           <label class="col-md-5 form-label">Vigente hasta (opcional)<input name="hasta" type="datetime-local" class="form-control" [(ngModel)]="regla.vigenteHasta"></label>
           <div class="col-12"><strong>Titulares y suplentes</strong><p class="small text-muted">El menor orden disponible es el titular efectivo. N2 también se usa para escalar solicitudes propias de N1 en rutas de un nivel.</p></div>
           @for (p of regla.responsables; track $index; let i = $index) {
             <div class="col-12 border rounded p-2"><div class="row g-2 align-items-end">
-              <label class="col-md-1 form-label">Nivel<select [name]="'nivel' + i" class="form-select" [(ngModel)]="p.nivel"><option [ngValue]="1">N1</option><option [ngValue]="2">N2</option></select></label>
+              <label class="col-md-1 form-label">Nivel<select [name]="'nivel' + i" class="form-select" [(ngModel)]="p.nivel"><option [ngValue]="1">N1</option><option [ngValue]="2">N2</option><option [ngValue]="3">N3</option></select></label>
               <label class="col-md-3 form-label">Documento<input [name]="'dni' + i" class="form-control" [(ngModel)]="p.documentoidentidad" required maxlength="20"></label>
               <label class="col-md-1 form-label">Orden<input [name]="'orden' + i" type="number" min="1" class="form-control" [(ngModel)]="p.orden" required></label>
               <label class="col-md-3 form-label">Desde<input [name]="'desde' + i" type="datetime-local" class="form-control" [(ngModel)]="p.vigenteDesde" required></label>
@@ -185,6 +186,7 @@
           <div class="col-12 d-flex flex-wrap gap-2">
             <button type="button" class="btn btn-outline-secondary btn-sm" (click)="agregarResponsable(1)">Añadir suplente N1</button>
             <button type="button" class="btn btn-outline-secondary btn-sm" (click)="agregarResponsable(2)">Añadir suplente N2</button>
+            <button type="button" class="btn btn-outline-secondary btn-sm" (click)="agregarResponsable(3)">Añadir suplente N3</button>
             <button class="btn btn-primary btn-sm" [disabled]="reglaForm.invalid || !regla.responsables.length || !motivo.trim()">Guardar borrador {{ regla.idRegla || '' }}</button>
             <button type="button" class="btn btn-outline-secondary btn-sm" (click)="regla = nuevaRegla()">Nueva / cancelar</button>
           </div>
@@ -222,6 +224,7 @@
             <div>Regla: {{ resultado.idRegla || 'Sin regla' }} · Niveles: {{ resultado.niveles || 'Sin resolver' }}</div>
             <div>N1: {{ resultado.responsableN1 || 'Sin responsable' }} {{ resultado.omitirN1 ? '(se omite por solicitud propia)' : '' }}</div>
             <div>N2: {{ resultado.responsableN2 || 'No asignado' }}</div>
+            <div>N3: {{ resultado.responsableN3 || 'No asignado' }}</div>
             <small>La simulación no crea aprobaciones ni modifica requerimientos.</small>
           </div>
         }
