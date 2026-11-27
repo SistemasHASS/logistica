@@ -13,7 +13,7 @@
 .alerta.danger { background: #fee2e2; color: #991b1b; }
 
 .acc-grid { display: grid; grid-template-columns: 400px 1fr; gap: 14px; align-items: start; }
-.card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 16px; }
+.card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 16px; overflow-x: auto; }
 .card-titulo { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .5px; color: var(--muted); margin-bottom: 10px; }
 .card-titulo.fila { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .card-titulo .buscar { flex: 1; max-width: 260px; }
@@ -43,6 +43,8 @@
 .switch input:disabled + .slider { opacity: .5; cursor: not-allowed; }
 
 .usr-preview { border: 1px dashed var(--border); border-radius: 10px; padding: 10px 12px; margin-top: 10px; font-size: 13px; }
+.sel-emp { width: 100%; margin-top: 8px; border: 1px solid var(--border); border-radius: 8px; padding: 7px 10px; font-size: 13px; background: #fff; }
+.sel-emp-td { border: 1px solid var(--border); border-radius: 6px; padding: 4px 6px; font-size: 11.5px; width: 140px; max-width: 140px; background: #fff; }
 .mini { font-size: 11.5px; color: var(--muted); }
 
 table { width: 100%; border-collapse: collapse; font-size: 13px; }
@@ -63,7 +65,8 @@ tbody td { padding: 9px 10px; border-bottom: 1px solid var(--border); vertical-a
 .acciones { display: flex; gap: 6px; }
 
 .areas-panel { margin-top: 14px; border-top: 2px solid var(--primary); padding-top: 12px; }
-.areas-alta { max-width: 480px; margin-bottom: 10px; }
+.areas-alta { max-width: 720px; margin-bottom: 10px; }
+.areas-alta .sel-empresa { flex: 0 0 240px; }
 .areas-alta select { border: 1px solid var(--border); border-radius: 8px; padding: 7px 10px; font-size: 13px; flex: 1; background: #fff; }
 
 @media (max-width: 900px) { .acc-grid { grid-template-columns: 1fr; } }
