@@ -20,7 +20,8 @@ export class AprobadorNivel3Guard implements CanActivate {
 
   async canActivate(): Promise<boolean> {
     if (await this.auth.isAprobador()) return true;
-    if (await this.nivel3.esAprobadorNivel3()) return true;
+    await this.nivel3.esAprobadorNivel3(); // asegura estado verificado
+    if (this.nivel3.estado().esVigente) return true;
     return this.tienePermisoAmbitoN3();
   }
 
