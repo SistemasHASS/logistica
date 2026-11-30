@@ -116,7 +116,7 @@ export const ACCORDION_DEFAULT: AccordionGroupConfig[] = [
       { id: 'aprobaciones-os', nombre: 'Aprobación OS', icono: 'icon icon-file-check', ruta: './aprobaciones-os', activo: true, orden: 2 },
       { id: 'aprobaciones-area', nombre: 'Aprobaciones por Área', icono: 'icon icon-circle', ruta: './aprobaciones-area', activo: true, orden: 3 },
       { id: 'aprobaciones-gerencia', nombre: 'Aprobación Gerencia', icono: 'icon icon-user-check', ruta: './aprobaciones-gerencia', activo: true, orden: 4 },
-      { id: 'aprobaciones-nivel3', nombre: 'Aprobación Nivel 3', icono: 'icon icon-badge-check', ruta: './aprobaciones-nivel3', activo: true, orden: 5 },
+      { id: 'aprobaciones-nivel3', nombre: 'Aprobación Nivel 3', icono: 'icon icon-shield-check', ruta: './aprobaciones-nivel3', activo: true, orden: 5 },
     ]
   },
   {
@@ -153,6 +153,20 @@ const MODULOS_POR_ROL: Record<string, string[]> = {
   // GERENTE:   ['catalogo-items', 'dashboard-gerencia', 'aprobaciones-gerencia', 'aprobaciones-oc', 'aprobaciones-os'],
 };
 
+/**
+ * Ítems que nunca deben venir de un menú por defecto/fallback: solo se
+ * muestran por identidad (DNI en cadena activa y disponible) vía
+ * conItemsNivelesSuperiores(). Evita que un rol sin mapeo en
+ * MODULOS_POR_ROL vea las bandejas de niveles superiores.
+ */
+const ITEMS_SOLO_POR_IDENTIDAD = new Set(['aprobaciones-gerencia', 'aprobaciones-nivel3']);
+
+function sinItemsNivelesSuperiores(menu: AccordionGroupConfig[]): AccordionGroupConfig[] {
+  return menu
+    .map(g => ({ ...g, items: g.items.filter(i => !ITEMS_SOLO_POR_IDENTIDAD.has(i.id)) }))
+    .filter(g => g.items.length > 0);
+}
+
 /** Filtra el ACCORDION_DEFAULT dejando solo los módulos permitidos para un rol (soporta roles concatenados por coma) */
 export function getMenuDefaultParaRol(idrol: string): AccordionGroupConfig[] {
   const roles = (idrol || '').split(',').map(r => r.trim()).filter(Boolean);
@@ -160,7 +174,7 @@ export function getMenuDefaultParaRol(idrol: string): AccordionGroupConfig[] {
   for (const rol of roles) {
     (MODULOS_POR_ROL[rol] || []).forEach(id => permitidos.add(id));
   }
-  if (permitidos.size === 0) return ACCORDION_DEFAULT;
+  if (permitidos.size === 0) return sinItemsNivelesSuperiores(ACCORDION_DEFAULT);
 
   const resultado: AccordionGroupConfig[] = [];
   for (const grupo of ACCORDION_DEFAULT) {
@@ -169,7 +183,7 @@ export function getMenuDefaultParaRol(idrol: string): AccordionGroupConfig[] {
       resultado.push({ ...grupo, items: itemsFiltrados });
     }
   }
-  return resultado.length > 0 ? resultado : ACCORDION_DEFAULT;
+  return resultado.length > 0 ? resultado : sinItemsNivelesSuperiores(ACCORDION_DEFAULT);
 }
 
 /** Helper para normalizar roles concatenados por coma */
@@ -595,6 +609,7 @@ export class LayoutConfigService {
   invalidar(): void {
     this.cargando = false;
     this.aprobadorNivel2.invalidar();
+    this.aprobadorNivel3.invalidar();
     this.reporteMenu.invalidar();
     this.accordionRoles.set(new Set());
     this.accordionMenus.set(new Map());
