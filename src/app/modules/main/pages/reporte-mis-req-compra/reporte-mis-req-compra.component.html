@@ -3,41 +3,85 @@
   <h1><span class="icon"><i class="bx bx-list-check"></i></span> Mis requerimientos</h1>
   <p class="subtitle">Control de atención de lo solicitado</p>
 
+  <div class="aviso-spring" role="alert" *ngIf="avisoSpring && !cargando">
+    <i class="bx bx-error"></i>
+    No se pudo consultar SPRING; los datos pueden estar incompletos. Intente actualizar.
+  </div>
+
+  <!-- RESUMEN: cada tarjeta filtra la tabla -->
+  <div class="kpis" *ngIf="!cargando && !error">
+    <button type="button" *ngFor="let k of tarjetas; trackBy: trackTarjeta" [class]="'kpi ' + k.cls"
+            [class.activa]="k.activa" [attr.aria-pressed]="k.activa" (click)="aplicarTarjeta(k)">
+      <span class="kpi-num">{{ k.total }}</span>
+      <span class="kpi-lbl">{{ k.lbl }}</span>
+    </button>
+  </div>
+
   <!-- FILTROS -->
   <div class="filters">
     <div class="fgroup fg-buscar"><label>Buscar</label>
       <span class="search-box">
         <i class="bx bx-search"></i>
-        <input type="text" [(ngModel)]="busqueda" placeholder="N° requerimiento">
+        <input type="text" [(ngModel)]="busqueda" (ngModelChange)="aplicarFiltros()" placeholder="N° requerimiento">
       </span>
     </div>
-    <div class="fgroup"><label>Tipo</label>
-      <select [(ngModel)]="filtroTipo">
+    <div class="fgroup"><label>Prioridad</label>
+      <select [(ngModel)]="filtroTipo" (ngModelChange)="aplicarFiltros()">
         <option *ngFor="let t of tipos" [value]="t.v">{{ t.lbl }}</option>
       </select>
     </div>
     <div class="fgroup"><label>Estado</label>
-      <select [(ngModel)]="filtroEstado">
+      <select [(ngModel)]="filtroEstado" (ngModelChange)="aplicarFiltros()">
         <option *ngFor="let e of estadoOpciones" [value]="e.v">{{ e.lbl }}</option>
       </select>
     </div>
+    <div class="fgroup" *ngIf="esJefeArea"><label>Ámbito</label>
+      <select [(ngModel)]="filtroAmbito" (ngModelChange)="aplicarFiltros()">
+        <option *ngFor="let a of ambitos" [value]="a.v">{{ a.lbl }}</option>
+      </select>
+    </div>
+    <div class="fgroup"><label>Creado desde</label>
+      <input type="date" [(ngModel)]="fechaDesde" (ngModelChange)="aplicarFiltros()" [max]="fechaHasta">
+    </div>
+    <div class="fgroup"><label>Creado hasta</label>
+      <input type="date" [(ngModel)]="fechaHasta" (ngModelChange)="aplicarFiltros()" [min]="fechaDesde">
+    </div>
+    <div class="fgroup"><label>Ordenar por</label>
+      <select [(ngModel)]="orden" (ngModelChange)="aplicarFiltros()">
+        <option *ngFor="let o of ordenes" [value]="o.v">{{ o.lbl }}</option>
+      </select>
+    </div>
+    <label class="chk">
+      <input type="checkbox" [(ngModel)]="soloVencidos" (ngModelChange)="aplicarFiltros()"> Solo vencidos
+    </label>
     <div class="spacer"></div>
-    <button class="btn btn-excel" (click)="exportarExcel()" [disabled]="!dataFiltrada.length">
-      <i class="bx bx-download"></i> Exportar Excel
+    <button type="button" class="btn btn-sec" (click)="buscar()" [disabled]="cargando">
+      <i class="bx bx-refresh"></i> Actualizar
     </button>
+    <button class="btn btn-excel" (click)="exportarExcel()" [disabled]="!dataFiltrada.length || exportando">
+      <i class="bx bx-download"></i> {{ exportando ? 'Exportando…' : 'Exportar Excel' }}
+    </button>
+    <div class="aviso" *ngIf="rangoInvalido">La fecha "desde" es posterior a la fecha "hasta".</div>
   </div>
 
   <!-- ESTADOS DE CARGA -->
   <div *ngIf="cargando" class="empty-card">Cargando mis requerimientos…</div>
-  <div *ngIf="error && !cargando" class="empty-card error">{{ error }}</div>
+  <div *ngIf="error && !cargando" class="empty-card error">
+    <div>{{ error }}</div>
+    <button type="button" class="btn btn-sec btn-retry" (click)="buscar()">
+      <i class="bx bx-refresh"></i> Reintentar
+    </button>
+  </div>
 
   <!-- TABLA -->
   <div class="card" *ngIf="!cargando && !error">
     <p-table
       [value]="dataFiltrada"
       [paginator]="true"
+      [(first)]="first"
       [rows]="10"
       [rowsPerPageOptions]="[10, 20, 50]"
+      paginatorDropdownAppendTo="body"
       [showCurrentPageReport]="true"
       currentPageReportTemplate="Mostrando {first} a {last} de {totalRecords} requerimientos"
       styleClass="p-datatable-sm"
@@ -47,7 +91,7 @@
       <ng-template pTemplate="header">
         <tr>
           <th>Requerimiento</th>
-          <th>Tipo</th>
+          <th>Prioridad</th>
           <th>Fecha creación</th>
           <th>Fecha gerencia</th>
           <th>Fecha atención</th>
@@ -63,13 +107,13 @@
           <td><span [class.tipo-urg]="r.tipo === 'Urgente'">{{ r.tipo }}</span></td>
           <td>{{ r.freg }}</td>
           <td>
-            <ng-container *ngIf="gerencia(r) as g">
+            <ng-container *ngIf="r.vGerencia as g">
               <div [class]="'fc ' + g.cls">{{ g.f }}</div>
               <div *ngIf="g.sub" [class]="'fsub ' + g.cls">{{ g.sub }}</div>
             </ng-container>
           </td>
           <td>
-            <ng-container *ngIf="atencion(r) as a">
+            <ng-container *ngIf="r.vAtencion as a">
               <div [class]="'fc ' + a.cls">{{ a.f }}</div>
               <div *ngIf="a.sub" [class]="'fsub ' + a.cls">{{ a.sub }}</div>
             </ng-container>
@@ -77,10 +121,23 @@
           <td>
             <span class="badge" [ngClass]="estCls[estadoReq(r)]">{{ estLbl[estadoReq(r)].toUpperCase() }}</span>
           </td>
-          <td><span class="pct" [class.pos]="(r.pctAtencion ?? 0) > 0">{{ pctReq(r) }}</span></td>
+          <td>
+            <div class="avance">
+              <div class="avance-txt">
+                <span class="pct" [class.pos]="(r.pctAtencion ?? 0) > 0">{{ pctReq(r) }}</span>
+                <span class="avance-det" *ngIf="r.pctAtencion != null">
+                  · {{ r.linAtend ?? 0 }} de {{ r.totVig ?? 0 }} {{ r.totVig === 1 ? 'ítem' : 'ítems' }}
+                </span>
+              </div>
+              <div class="avance-barra" *ngIf="r.pctAtencion != null">
+                <span [style.width.%]="r.pctAtencion"></span>
+              </div>
+            </div>
+          </td>
           <td style="text-align:center">
-            <button class="btn-exp" [class.open]="expanded.has(r.id)">
-              <i class="bx" [ngClass]="expanded.has(r.id) ? 'bx-chevron-up' : 'bx-chevron-down'"></i>
+            <button type="button" class="btn-exp" [class.open]="expanded.has(r.id)"
+                    [attr.aria-expanded]="expanded.has(r.id)" aria-label="Ver detalle">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
             </button>
           </td>
         </tr>
@@ -124,9 +181,6 @@
                   </tr>
                 </ng-template>
               </p-table>
-              <div class="pct-note" *ngIf="estadoReq(r) !== 'ANULADO' && (r.totVig ?? 0) > 0">
-                {{ notaPct(r) }}
-              </div>
             </div>
           </td>
         </tr>
@@ -139,7 +193,7 @@
   </div>
 
   <div class="footer">
-    <span>{{ dataFiltrada.length }} requerimiento(s) · SP: LOGISTICA_reporteMisReqCompra</span>
+    <span>{{ dataFiltrada.length }} requerimiento(s) <!-- SP: LOGISTICA_reporteMisReqCompra --></span>
     <span>{{ usuario?.nombre || usuario?.usuario }}</span>
   </div>
 </div>
