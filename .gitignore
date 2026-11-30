@@ -40,3 +40,10 @@ testem.log
 # System files
 .DS_Store
 Thumbs.db
+# Playwright CLI output (may contain credentials)
+.playwright-cli/
+
+ManualOperativo_Logística_ver1.pdf
+
+# Claude Code (configuración y skills locales)
+.claude/
