@@ -497,21 +497,23 @@ export class LayoutConfigService {
   }
 
   /**
-   * Inyecta el item "Aprobación Gerencia" cuando el usuario pertenece a la
-   * cadena nivel 2 por DNI, aunque su rol no tenga el módulo asignado.
-   * No muta el menú original (puede venir de los signals en memoria).
+   * Inyecta el item "Aprobación Gerencia" solo cuando el usuario es el
+   * aprobador VIGENTE nivel 2 (primer disponible por orden) — la bandeja
+   * solo sirve datos al vigente; mostrar el menú a otro miembro de la
+   * cadena dejaría una bandeja vacía confusa.
    */
   private conItemGerencia(menu: AccordionGroupConfig[]): AccordionGroupConfig[] {
-    if (!this.aprobadorNivel2.estado().esAprobador) return menu;
+    if (!this.aprobadorNivel2.estado().esVigente) return menu;
     return this.inyectarItemAprobaciones(menu, 'aprobaciones-gerencia');
   }
 
   /**
-   * Inyecta el item "Aprobación Nivel 3" cuando el usuario pertenece a la
-   * cadena nivel 3 por DNI, aunque su rol no tenga el módulo asignado.
+   * Inyecta el item "Aprobación Nivel 3" solo cuando el usuario es el
+   * aprobador VIGENTE nivel 3 (primer disponible por orden), mismo
+   * criterio que gerencia.
    */
   private conItemNivel3(menu: AccordionGroupConfig[]): AccordionGroupConfig[] {
-    if (!this.aprobadorNivel3.estado().esAprobador) return menu;
+    if (!this.aprobadorNivel3.estado().esVigente) return menu;
     return this.inyectarItemAprobaciones(menu, 'aprobaciones-nivel3');
   }
 
