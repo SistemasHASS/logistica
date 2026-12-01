@@ -1,6 +1,7 @@
 import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { TableModule } from 'primeng/table';
 import { AdminNotificacionesService } from '../../services/admin-notificaciones.service';
 import { AdminRolesService } from '../../services/admin-roles.service';
 import { AlertService } from '@/app/shared/alertas/alerts.service';
@@ -26,7 +27,7 @@ interface FilaConfig {
 @Component({
   selector: 'app-admin-notificaciones-config',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, TableModule],
   templateUrl: './admin-notificaciones-config.component.html',
   styleUrls: ['./admin-notificaciones-config.component.scss'],
 })

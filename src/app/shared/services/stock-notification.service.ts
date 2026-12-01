@@ -107,10 +107,7 @@ export class StockNotificationService {
 
         // Mostrar notificaciones flotantes
         for (const notif of notificacionesNuevas) {
-          this.notificationService.stockDisponible(
-            notif.iditem,
-            notif.itemDescripcion
-          );
+          this.mostrarToastNotificacion(notif);
         }
 
         // Actualizar última verificación
@@ -121,6 +118,38 @@ export class StockNotificationService {
     } catch (error) {
       console.error('Error verificando notificaciones de stock:', error);
     }
+  }
+
+  /**
+   * Muestra un toast según el tipo de notificación.
+   * STOCK_DISPONIBLE conserva su toast con acción; el resto muestra el mensaje real.
+   */
+  private mostrarToastNotificacion(notif: any) {
+    const tipo = notif.tipo_notificacion || 'STOCK_DISPONIBLE';
+    const mensaje = notif.mensaje || `Notificación ${tipo}`;
+
+    if (tipo === 'STOCK_DISPONIBLE') {
+      this.notificationService.stockDisponible(notif.iditem, notif.itemDescripcion);
+      return;
+    }
+
+    const config: Record<string, { titulo: string; nivel: 'success' | 'info' | 'warning' | 'error' }> = {
+      REQ_APROBADO: { titulo: 'Requerimiento aprobado', nivel: 'success' },
+      REQ_EN_APROBACION: { titulo: 'Requerimiento en aprobación', nivel: 'info' },
+      REQ_RECHAZADO: { titulo: 'Requerimiento rechazado', nivel: 'error' },
+      PENDIENTE_DESPACHO: { titulo: 'Pendiente de despacho', nivel: 'info' },
+      DESPACHO_PARCIAL: { titulo: 'Despacho parcial', nivel: 'warning' },
+      DESPACHO_REALIZADO: { titulo: 'Despacho realizado', nivel: 'success' },
+      SIN_STOCK: { titulo: 'Sin stock', nivel: 'warning' },
+      SALDO_PENDIENTE: { titulo: 'Saldo pendiente', nivel: 'warning' },
+      OC_EMITIDA: { titulo: 'Orden de compra emitida', nivel: 'success' },
+      OS_EMITIDA: { titulo: 'Orden de servicio emitida', nivel: 'success' },
+      SOLICITUD_ITEM: { titulo: 'Solicitud de item', nivel: 'info' },
+      SOLICITUD_ITEM_NUEVO: { titulo: 'Solicitud de item nuevo', nivel: 'info' },
+    };
+
+    const { titulo, nivel } = config[tipo] ?? { titulo: 'Notificación', nivel: 'info' as const };
+    this.notificationService[nivel](titulo, mensaje, 10000);
   }
 
   /**
