@@ -602,7 +602,9 @@ export class LayoutComponent {
       
       'seguimiento-req-consumo': 'Seguimiento Requerimientos de Consumo',
 
-      'analisis-req-compra': 'Análisis de Requerimientos de Compra'
+      'analisis-req-compra': 'Análisis de Requerimientos de Compra',
+
+      'reporte-mis-req-compra': 'Reporte de Mis Requerimientos de Compra'
     };
 
     this.currentPath = pathMap[currentUrl[currentUrl.length - 1]] || '';

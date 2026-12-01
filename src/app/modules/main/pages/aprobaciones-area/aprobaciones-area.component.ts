@@ -628,6 +628,42 @@ export class AprobacionesAreaComponent implements OnInit {
     return estadoFinal === 'APROBACION1' || estadoFinal === 'APROBACION2';
   }
 
+  /**
+   * Notifica al solicitante el cambio de estado de su requerimiento.
+   * Aprobación final: CONSUMO → PENDIENTE_DESPACHO; COMPRA/SERVICIO → REQ_APROBADO.
+   * Estados intermedios → REQ_EN_APROBACION; rechazos → REQ_RECHAZADO.
+   */
+  private notificarEstadoRequerimiento(
+    req: any,
+    estado: 'APROBADO' | 'EN_APROBACION' | 'RECHAZADO',
+    detalle?: string,
+  ) {
+    const dni = req?.dniregistra || req?.nrodocumento || req?.solicitante || '';
+    if (!dni) return;
+    const tipoReq = req?.itemtipo || req?.tipoRequerimiento || 'COMPRA';
+    const numReq = String(req?.numero || req?.idrequerimiento || 'N/A');
+    const idReq = String(req?.idrequerimiento || '0');
+
+    if (estado === 'APROBADO' && tipoReq === 'CONSUMO') {
+      this.notificacionApi.registrarNotificacionSolicitante({
+        usuario_destino: dni,
+        id_dreq: idReq,
+        mensaje: `Tu requerimiento de consumo ${numReq} fue aprobado y está pendiente de despacho por almacén.`,
+        tipo_notificacion: 'PENDIENTE_DESPACHO',
+      }).catch(() => {});
+      return;
+    }
+
+    this.notificacionApi.notificarEstadoRequerimiento({
+      usuario_destino: dni,
+      id_dreq: idReq,
+      numero: numReq,
+      tipoRequerimiento: tipoReq,
+      estado,
+      detalle,
+    }).catch(() => {});
+  }
+
   cargarRequerimientosPendientes() {
     if (!this.usuario) return;
 
@@ -928,6 +964,9 @@ export class AprobacionesAreaComponent implements OnInit {
           // Flujo multi-nivel: queda pendiente del siguiente nivel.
           // NO migrar a SPRING ni notificar despacho — ocurre en la aprobación final
           console.log(`ℹ️ Requerimiento quedó en ${estadoFinal} - pendiente del siguiente nivel`);
+          this.notificarEstadoRequerimiento(
+            this.requerimientoSeleccionado, 'EN_APROBACION', estadoFinal,
+          );
         } else if (esAmbitoSeleccionado) {
           // Flujo por ámbitos: se migra a SPRING con el mismo mecanismo del
           // flujo legado y el resultado queda registrado en la cola de efectos.
@@ -945,6 +984,7 @@ export class AprobacionesAreaComponent implements OnInit {
             }).toPromise().catch(() => {});
             console.error('❌ Error en sincronización con SPRING:', error);
           }
+          this.notificarEstadoRequerimiento(this.requerimientoSeleccionado, 'APROBADO');
         } else {
           // Sincronizar con SPRING TODOS los requerimientos aprobados (COMPRA y CONSUMO)
           console.log('🔄 Iniciando sincronización con SPRING para requerimiento aprobado...');
@@ -954,7 +994,6 @@ export class AprobacionesAreaComponent implements OnInit {
             );
             console.log('✅ Sincronización con SPRING completada');
 
-            // Información sobre el flujo posterior + notificación PENDIENTE_DESPACHO para CONSUMO
             const tipoReq = (this.requerimientoSeleccionado as any)?.itemtipo ||
                            (this.requerimientoSeleccionado as any)?.tipoRequerimiento ||
                            'COMPRA'; // Default
@@ -962,20 +1001,11 @@ export class AprobacionesAreaComponent implements OnInit {
               console.log('ℹ️ Requerimiento de COMPRA migrado a SPRING - También aparecerá en consolidación para órdenes de compra');
             } else if (tipoReq === 'CONSUMO') {
               console.log('ℹ️ Requerimiento de CONSUMO migrado a SPRING - Listo para despacho directo');
-              const dniSolicitante = (this.requerimientoSeleccionado as any)?.dniregistra
-                || (this.requerimientoSeleccionado as any)?.nrodocumento
-                || '';
-              if (dniSolicitante) {
-                const numReq = (this.requerimientoSeleccionado as any)?.numero
-                  || (this.requerimientoSeleccionado as any)?.idrequerimiento || 'N/A';
-                this.notificacionApi.registrarNotificacionSolicitante({
-                  usuario_destino: dniSolicitante,
-                  id_dreq: String((this.requerimientoSeleccionado as any)?.idrequerimiento || '0'),
-                  mensaje: `Tu requerimiento de consumo ${numReq} fue aprobado y está pendiente de despacho por almacén.`,
-                  tipo_notificacion: 'PENDIENTE_DESPACHO'
-                }).catch(() => {});
-              }
             }
+
+            // Notificación al solicitante: CONSUMO → PENDIENTE_DESPACHO;
+            // COMPRA / SERVICIO → REQ_APROBADO
+            this.notificarEstadoRequerimiento(this.requerimientoSeleccionado, 'APROBADO');
           } catch (error) {
             console.error('❌ Error en sincronización con SPRING:', error);
             // No interrumpir el flujo si falla la sincronización
@@ -1064,6 +1094,9 @@ export class AprobacionesAreaComponent implements OnInit {
 
       if (esExitoso) {
         Swal.fire('Éxito', mensaje, 'success');
+        this.notificarEstadoRequerimiento(
+          this.requerimientoSeleccionado, 'RECHAZADO', this.observaciones,
+        );
         await this.cargarRequerimientosPendientes();
         await this.cargarDashboard();
         // También cargar mis requerimientos
@@ -1187,29 +1220,22 @@ export class AprobacionesAreaComponent implements OnInit {
               }).toPromise().catch(() => {});
               console.error(`❌ Error sincronizando requerimiento ${req.idrequerimiento} con SPRING:`, syncError);
             }
+            this.notificarEstadoRequerimiento(
+              req, this.esEstadoIntermedio(estadoFinal) ? 'EN_APROBACION' : 'APROBADO', estadoFinal,
+            );
           } else if (this.esEstadoIntermedio(estadoFinal)) {
             // Flujo multi-nivel: pendiente del siguiente nivel, sin migración SPRING aún
             console.log(`ℹ️ ${req.idrequerimiento} quedó en ${estadoFinal} - pendiente del siguiente nivel`);
+            this.notificarEstadoRequerimiento(req, 'EN_APROBACION', estadoFinal);
           } else {
             // Sincronizar con SPRING igual que en aprobación individual desde modal
             try {
               await this.sincronizarRequerimientoSPRING(req, true);
               sincronizados++;
 
-              // Notificación PENDIENTE_DESPACHO para requerimientos de CONSUMO
-              const tipoReq = (req as any)?.itemtipo || (req as any)?.tipoRequerimiento || 'COMPRA';
-              if (tipoReq === 'CONSUMO') {
-                const dniSolicitante = (req as any)?.dniregistra || (req as any)?.nrodocumento || '';
-                if (dniSolicitante) {
-                  const numReq = (req as any)?.numero || (req as any)?.idrequerimiento || 'N/A';
-                  this.notificacionApi.registrarNotificacionSolicitante({
-                    usuario_destino: dniSolicitante,
-                    id_dreq: String((req as any)?.idrequerimiento || '0'),
-                    mensaje: `Tu requerimiento de consumo ${numReq} fue aprobado y está pendiente de despacho por almacén.`,
-                    tipo_notificacion: 'PENDIENTE_DESPACHO'
-                  }).catch(() => {});
-                }
-              }
+              // Notificación al solicitante: CONSUMO → PENDIENTE_DESPACHO;
+              // COMPRA / SERVICIO → REQ_APROBADO
+              this.notificarEstadoRequerimiento(req, 'APROBADO');
             } catch (syncError) {
               console.error(`❌ Error sincronizando requerimiento ${req.idrequerimiento} con SPRING:`, syncError);
               fallidosSincronizacion++;
@@ -3077,6 +3103,9 @@ export class AprobacionesAreaComponent implements OnInit {
           return;
         }
         Swal.fire('Éxito', item?.mensaje || 'Requerimiento rechazado correctamente', 'success');
+        this.notificarEstadoRequerimiento(
+          this.requerimientoDetallePendientes, 'RECHAZADO', comentarios,
+        );
         this.displayDetallePendientesModal = false;
         await this.cargarRequerimientosPendientes();
         await this.cargarDashboard();

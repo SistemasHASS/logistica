@@ -88,6 +88,10 @@ export class NotificacionesListaComponent implements OnInit {
       case 'OC_EMITIDA':          return 'bx bx-cart-check icono-exito';
       case 'DESPACHO_PARCIAL':    return 'bx bx-transfer icono-advertencia';
       case 'SIN_STOCK':           return 'bx bx-x-circle icono-error';
+      case 'REQ_APROBADO':        return 'bx bx-check-circle icono-exito';
+      case 'REQ_EN_APROBACION':   return 'bx bx-right-arrow-circle icono-informativo';
+      case 'REQ_RECHAZADO':       return 'bx bx-x-circle icono-error';
+      case 'OS_EMITIDA':          return 'bx bx-wrench icono-exito';
       default:                    return 'bx bx-info-circle icono-informativo';
     }
   }
@@ -102,6 +106,10 @@ export class NotificacionesListaComponent implements OnInit {
       case 'OC_EMITIDA':          return 'estado-confirmado';
       case 'DESPACHO_PARCIAL':    return 'estado-pendiente';
       case 'SIN_STOCK':           return 'estado-error';
+      case 'REQ_APROBADO':        return 'estado-confirmado';
+      case 'REQ_EN_APROBACION':   return 'estado-pendiente';
+      case 'REQ_RECHAZADO':       return 'estado-error';
+      case 'OS_EMITIDA':          return 'estado-confirmado';
       default:                    return 'estado-informativo';
     }
   }
@@ -116,6 +124,10 @@ export class NotificacionesListaComponent implements OnInit {
       case 'OC_EMITIDA':          return 'OC Emitida';
       case 'DESPACHO_PARCIAL':    return 'Despacho Parcial';
       case 'SIN_STOCK':           return 'Sin Stock';
+      case 'REQ_APROBADO':        return 'Req. Aprobado';
+      case 'REQ_EN_APROBACION':   return 'Req. en Aprobación';
+      case 'REQ_RECHAZADO':       return 'Req. Rechazado';
+      case 'OS_EMITIDA':          return 'OS Emitida';
       default:                    return tipo;
     }
   }

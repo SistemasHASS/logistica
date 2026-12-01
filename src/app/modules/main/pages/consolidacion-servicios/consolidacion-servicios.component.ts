@@ -10,6 +10,7 @@ import { AlertService } from '@/app/shared/alertas/alerts.service';
 import { Usuario } from '@/app/shared/interfaces/Tables';
 import { environment } from '@/environments/environment';
 import { OrdenPdfService } from '../consolidacion-compras/orden-pdf.service';
+import { NotificacionApiService } from '@/app/shared/services/notificacion-api.service';
 import { EmpresasService } from '../dashboard-logistica/services/empresas.service';
 import { MaestrasService } from '@/app/modules/main/services/maestras.service';
 import * as XLSX from 'xlsx';
@@ -106,7 +107,8 @@ export class ConsolidacionServiciosComponent implements OnInit {
     private alertService: AlertService,
     private pdfService: OrdenPdfService,
     private empresasService: EmpresasService,
-    private maestrasService: MaestrasService
+    private maestrasService: MaestrasService,
+    private notificacionApi: NotificacionApiService
   ) {}
 
   async ngOnInit() {
@@ -507,6 +509,22 @@ export class ConsolidacionServiciosComponent implements OnInit {
       if (resp?.success) {
         this.alertService.showAlert('Enviado', resp.mensaje || 'OS enviada al proveedor correctamente.', 'success');
         await this.cargarOrdenesServicio();
+
+        // Notificar a los solicitantes originales (OPLOGIST) cuya OS fue emitida
+        try {
+          const dnisSolicitantes: Array<{ dni: string }> = os.dnisSolicitantes
+            ? (typeof os.dnisSolicitantes === 'string' ? JSON.parse(os.dnisSolicitantes) : os.dnisSolicitantes)
+            : [];
+          for (const { dni } of dnisSolicitantes) {
+            if (!dni) continue;
+            await this.notificacionApi.registrarNotificacionSolicitante({
+              usuario_destino: dni,
+              id_dreq: String(os.idOS || '0'),
+              mensaje: `Tu requerimiento de servicio ha sido atendido. Se emitió la OS ${os.numeroOrden} al proveedor ${os.nombreProveedor || os.proveedor || ''}.`,
+              tipo_notificacion: 'OS_EMITIDA'
+            }).catch(() => {});
+          }
+        } catch { }
       } else {
         this.alertService.showAlert('Error', resp?.mensaje || 'Error al enviar.', 'error');
       }

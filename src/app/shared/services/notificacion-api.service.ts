@@ -457,6 +457,57 @@ export class NotificacionApiService {
   }
 
   /**
+   * Notifica al solicitante el cambio de estado de su requerimiento.
+   * Centraliza el tipo de notificación y el mensaje según el estado y el
+   * tipo de requerimiento (CONSUMO | COMPRA | SERVICIO).
+   *
+   * Estados:
+   *  - APROBADO       → REQ_APROBADO (para CONSUMO se recomienda PENDIENTE_DESPACHO)
+   *  - EN_APROBACION  → REQ_EN_APROBACION (avanzó al siguiente nivel del flujo)
+   *  - RECHAZADO      → REQ_RECHAZADO (incluye el motivo si se envía en `detalle`)
+   */
+  async notificarEstadoRequerimiento(data: {
+    usuario_destino: string;
+    id_dreq?: string;
+    numero?: string;
+    tipoRequerimiento?: string;
+    estado: 'APROBADO' | 'EN_APROBACION' | 'RECHAZADO';
+    detalle?: string;
+  }): Promise<boolean> {
+    const tipoReq = (data.tipoRequerimiento || '').toUpperCase();
+    const tipoLabel =
+      tipoReq === 'CONSUMO' ? 'consumo'
+      : tipoReq === 'SERVICIO' || tipoReq === 'COMMODITY' ? 'servicio'
+      : tipoReq === 'TRANSFERENCIA' ? 'transferencia'
+      : 'compra';
+    const num = data.numero || data.id_dreq || 'N/A';
+
+    let tipo_notificacion: string;
+    let mensaje: string;
+    switch (data.estado) {
+      case 'EN_APROBACION':
+        tipo_notificacion = 'REQ_EN_APROBACION';
+        mensaje = `Tu requerimiento de ${tipoLabel} ${num} avanzó en el flujo de aprobación${data.detalle ? ` (${data.detalle})` : ''}.`;
+        break;
+      case 'RECHAZADO':
+        tipo_notificacion = 'REQ_RECHAZADO';
+        mensaje = `Tu requerimiento de ${tipoLabel} ${num} fue rechazado${data.detalle ? `: ${data.detalle}` : '.'}`;
+        break;
+      default:
+        tipo_notificacion = 'REQ_APROBADO';
+        mensaje = `Tu requerimiento de ${tipoLabel} ${num} fue aprobado${data.detalle ? ` (${data.detalle})` : ''}.`;
+        break;
+    }
+
+    return this.registrarNotificacionSolicitante({
+      usuario_destino: data.usuario_destino,
+      id_dreq: data.id_dreq || '0',
+      mensaje,
+      tipo_notificacion,
+    });
+  }
+
+  /**
    * Marcar notificación como leída
    */
   async marcarComoLeida(idNotificacion: number): Promise<boolean> {

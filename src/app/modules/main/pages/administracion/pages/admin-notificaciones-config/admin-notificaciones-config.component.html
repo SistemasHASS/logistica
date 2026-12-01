@@ -81,18 +81,22 @@
           </button>
         </div>
         <div class="card-body">
-          <table class="table table-sm table-hover align-middle">
-            <thead class="table-light">
+          <p-table [value]="tipos" [loading]="loadingTipos"
+                   emptyMessage="Sin tipos registrados"
+                   [paginator]="true" [rows]="10"
+                   [rowsPerPageOptions]="[10, 20, 50]"
+                   styleClass="p-datatable-sm p-datatable-striped">
+            <ng-template pTemplate="header">
               <tr>
                 <th>Tipo</th>
                 <th>Descripción</th>
                 <th>Módulo</th>
                 <th class="text-center">Activo</th>
-                <th class="text-center">Acciones</th>
+                <th class="text-center" style="width: 110px;">Acciones</th>
               </tr>
-            </thead>
-            <tbody>
-              <tr *ngFor="let t of tipos">
+            </ng-template>
+            <ng-template pTemplate="body" let-t>
+              <tr>
                 <td><code>{{ t.tipo_notificacion }}</code></td>
                 <td>{{ t.descripcion }}</td>
                 <td><span class="badge bg-light text-dark border">{{ t.modulo }}</span></td>
@@ -110,11 +114,8 @@
                   </button>
                 </td>
               </tr>
-              <tr *ngIf="!tipos.length && !loadingTipos">
-                <td colspan="5" class="text-center text-muted">Sin tipos registrados</td>
-              </tr>
-            </tbody>
-          </table>
+            </ng-template>
+          </p-table>
         </div>
       </div>
     </div>
