@@ -50,6 +50,7 @@ export const MODULOS_MENU: ModuloMenu[] = [
   { route: 'migracion-adjuntos',   label: 'Migrar Adjuntos',            icon: 'bx bx-refresh',      clavePermiso: 'ADMINLG_MENU_MIGRAR_ADJUNTOS' },
   { route: 'accesos-reportes',     label: 'Accesos Reportes',           icon: 'bx bx-lock-open-alt',clavePermiso: 'ADMINLG_MENU_ACCESOS_REPORTES' },
   { route: 'mantenimiento',        label: 'Mantenimiento',              icon: 'bx bx-trash',        clavePermiso: 'ADMINLG_MENU_MANTENIMIENTO' },
+  { route: 'backups',              label: 'Backups BD',                 icon: 'bx bx-data',         clavePermiso: 'ADMINLG_MENU_BACKUPS' },
 ];
 
 export const ROLES_SISTEMA = [
