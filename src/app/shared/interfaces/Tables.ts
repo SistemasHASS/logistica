@@ -700,6 +700,15 @@ export interface SyncMeta {
   cantidadRegistros: number;
 }
 
+export interface StockDetalleCache {
+  id?: number;
+  clave: string; // `${ruc}|${idalmacen}`
+  ruc: string;
+  idalmacen: string;
+  items: { codigo: string; stockActual: number }[];
+  fechaSync: string;
+}
+
 export interface KardexCache {
   id?: number;
   clave: string;

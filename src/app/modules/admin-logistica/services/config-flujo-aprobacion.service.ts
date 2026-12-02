@@ -17,7 +17,7 @@ export interface AprobadorNivel2 {
   ruc: string;
   documentoidentidad: string;
   nombreCompleto: string;
-  rol: 'GERENTE' | 'SUBGERENTE';
+  rol: 'GERENTE' | 'SUBGERENTE' | 'CONTABILIDAD';
   orden: number;
   disponible: boolean;
   activo: boolean;

@@ -48,6 +48,7 @@ import {
   DetalleCotizacion,
   Cotizacion,
   Stock,
+  StockDetalleCache,
   SyncMeta,
   KardexCache,
   TransaccionesCache,
@@ -133,6 +134,7 @@ export class DexieService extends Dexie {
   public ordenesCompra!: Dexie.Table<OrdenCompra, number>;
   public detalleOrdenCompra!: Dexie.Table<DetalleOrdenCompra, number>;
   public stock!: Dexie.Table<Stock, number>;
+  public stockDetalleCache!: Dexie.Table<StockDetalleCache, number>;
   public movimientosStock!: Dexie.Table<MovimientoStock, number>;
   public listasStock!: Dexie.Table<ListaStock, number>;
   public syncMeta!: Dexie.Table<SyncMeta, number>;
@@ -154,7 +156,7 @@ export class DexieService extends Dexie {
   public partidas!: Dexie.Table<PartidaLocal, string>;
 
   private static readonly DB_NAME = 'Logistica';
-  private static readonly DB_VERSION = 45; // Added partidas table (partida presupuestal)
+  private static readonly DB_VERSION = 46; // Added stockDetalleCache table (cache de stock en detalle de aprobaciones)
 
   constructor() {
     super(DexieService.DB_NAME);
@@ -238,6 +240,7 @@ export class DexieService extends Dexie {
         plantillasCorreo: `id,tipo,activo`,
         unidadesMedida: `++id,codigo,descripcion,abreviatura,tipo,estado`,
         partidas: `id,ruc,proyecto,subpresupuesto,categoria,partida`,
+        stockDetalleCache: `++id,&clave,idalmacen,ruc,fechaSync`,
       }).upgrade(async (tx) => {
         // Migración versión 38: Convertir estado a estadoItem en detalleRecepciones
         const detalleRecepciones = tx.table('detalleRecepciones');
@@ -344,6 +347,7 @@ export class DexieService extends Dexie {
       this.detalleSolicitudCotizacion = this.table('detalleSolicitudCotizacion');
       this.unidadesMedida = this.table('unidadesMedida');
       this.partidas = this.table('partidas');
+      this.stockDetalleCache = this.table('stockDetalleCache');
 
       // 🔧 Manejo automático de errores por versión o corrupción
       this.open().catch(async (err) => {
@@ -1144,6 +1148,23 @@ export class DexieService extends Dexie {
   }
   async clearStock() {
     await this.stock.clear();
+  }
+  //--------------------- Stock detalle aprobación (cache por almacén) ---------------------
+  async saveStockDetalleCache(cache: StockDetalleCache) {
+    const existente = await this.stockDetalleCache
+      .where('clave')
+      .equals(cache.clave)
+      .first();
+    if (existente?.id) {
+      cache.id = existente.id;
+    }
+    return await this.stockDetalleCache.put(cache);
+  }
+  async getStockDetalleCache(clave: string) {
+    return await this.stockDetalleCache.where('clave').equals(clave).first();
+  }
+  async deleteStockDetalleCache(clave: string) {
+    await this.stockDetalleCache.where('clave').equals(clave).delete();
   }
   //--------------------- Sincronización de cache ---------------------
   async saveSyncMeta(meta: SyncMeta) {

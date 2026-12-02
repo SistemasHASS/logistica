@@ -330,7 +330,8 @@ export class AdminMenusDinamicosComponent {
         { idrol: 'EMLOGIST', nombre: 'Operador Licitaciones' },
         { idrol: 'ALLOGIST', nombre: 'Almacén Logística' },
         { idrol: 'FINANZAS', nombre: 'Finanzas' },
-        { idrol: 'GERENTE', nombre: 'Gerente' }
+        { idrol: 'GERENTE', nombre: 'Gerente' },
+        { idrol: 'CONTABILIDAD', nombre: 'Contabilidad' }
       ];
       
       this.roles.set(rolesDisponibles);

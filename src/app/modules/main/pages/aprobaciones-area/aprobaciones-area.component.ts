@@ -172,6 +172,30 @@ export class AprobacionesAreaComponent implements OnInit {
     ).length;
   }
 
+  // ---- Split de "Mis Requerimientos" por la decision del aprobador ----
+  // Jefe de area: la decision viene en `estadoAprobacion` (log nivel 1).
+  // Gerencia/N3: viene en `estados` (logistica_reqaprobacion).
+  // `estado` es el estado global del req (puede ser APROBACION1/APROBACION2
+  // aunque este aprobador ya lo aprobo en su nivel).
+  private decisionAprobador(req: any): string {
+    return String(req?.estadoAprobacion || req?.estados || req?.estado || '')
+      .trim()
+      .toUpperCase();
+  }
+
+  get misRequerimientosAprobados(): RequerimientoConAprobacion[] {
+    return this.misRequerimientos.filter(
+      req => this.decisionAprobador(req) === 'APROBADO'
+    );
+  }
+
+  get misRequerimientosRechazados(): RequerimientoConAprobacion[] {
+    return this.misRequerimientos.filter(req => {
+      const decision = this.decisionAprobador(req);
+      return decision !== '' && decision !== 'APROBADO';
+    });
+  }
+
   // ---- Campos auxiliares para filtros de columna (menú estilo Excel) ----
   private enriquecerReq(r: any): any {
     r.numeroFiltro = [r.RequisicionNumero, r.numeroRequerimiento, r.idrequerimiento]
@@ -184,8 +208,21 @@ export class AprobacionesAreaComponent implements OnInit {
     return r;
   }
 
+  // Las bandejas pueden traer el mismo requerimiento repetido cuando el
+  // backend hace joins 1:N (UsuariosPorArea por DNI, RequerimientosPorArea,
+  // varias decisiones en reqaprobacion). Se deduplica por idrequerimiento
+  // conservando la primera fila (las listas vienen ordenadas DESC por fecha).
   private enriquecerLista(lista: any[]): any[] {
-    return (lista || []).map(r => this.enriquecerReq(r));
+    const vistos = new Set<string>();
+    const salida: any[] = [];
+    for (const r of lista || []) {
+      const id = r?.idrequerimiento;
+      const clave = id != null && String(id).trim() !== '' ? `req:${id}` : `row:${salida.length}`;
+      if (vistos.has(clave)) continue;
+      vistos.add(clave);
+      salida.push(this.enriquecerReq(r));
+    }
+    return salida;
   }
 
   private fmtFecha(v: any): string {
@@ -206,7 +243,8 @@ export class AprobacionesAreaComponent implements OnInit {
   }
 
   get estadoPendientesOpciones() { return this.opcionesUnicas(this.requerimientosPendientes, 'estadoFiltro'); }
-  get estadoMisReqOpciones() { return this.opcionesUnicas(this.misRequerimientos, 'estadoFiltro'); }
+  get estadoMisReqOpciones() { return this.opcionesUnicas(this.misRequerimientosAprobados, 'estadoFiltro'); }
+  get estadoRechazadosOpciones() { return this.opcionesUnicas(this.misRequerimientosRechazados, 'estadoFiltro'); }
   get tipoTodosOpciones() { return this.opcionesUnicas(this.todosRequerimientos, 'tipo'); }
   get tipoAnuladosOpciones() { return this.opcionesUnicas(this.requerimientosAnulados, 'tipoFiltro'); }
   get estadoAnteriorOpciones() { return this.opcionesUnicas(this.requerimientosAnulados, 'estadoAnterior'); }
@@ -273,8 +311,10 @@ export class AprobacionesAreaComponent implements OnInit {
 
     // Bandeja Gerencia/Nivel 3: la sesión vigente es la de admin-logistica
     // (localStorage), no necesariamente hay usuario en Dexie.
+    // Nivel 1: el fallback también aplica cuando no hay usuario en Dexie
+    // (login directo por admin-logistica).
     // Se envía el username; el SP lo resuelve a DNI si hace falta.
-    if (this.modoGerencia || this.modoNivel3) {
+    if (this.modoGerencia || this.modoNivel3 || !this.usuario) {
       try {
         const adminUser = JSON.parse(localStorage.getItem('admin_logistica_user') || 'null');
         if (adminUser) {
@@ -284,6 +324,7 @@ export class AprobacionesAreaComponent implements OnInit {
             ruc: adminUser.ruc || this.usuario?.ruc,
             idrol: adminUser.idrol || this.usuario?.idrol,
             nombre: adminUser.nombre || this.usuario?.nombre,
+            idempresa: this.usuario?.idempresa || adminUser.idempresa,
             esJefeArea: this.usuario?.esJefeArea,
           };
         }
@@ -970,6 +1011,7 @@ export class AprobacionesAreaComponent implements OnInit {
         } else if (esAmbitoSeleccionado) {
           // Flujo por ámbitos: se migra a SPRING con el mismo mecanismo del
           // flujo legado y el resultado queda registrado en la cola de efectos.
+          void this.invalidarStockDetalle(this.requerimientoSeleccionado);
           try {
             await this.sincronizarRequerimientoSPRING(this.requerimientoSeleccionado);
             await this.aprobacionesAmbitosService.marcarEfecto({
@@ -987,6 +1029,7 @@ export class AprobacionesAreaComponent implements OnInit {
           this.notificarEstadoRequerimiento(this.requerimientoSeleccionado, 'APROBADO');
         } else {
           // Sincronizar con SPRING TODOS los requerimientos aprobados (COMPRA y CONSUMO)
+          void this.invalidarStockDetalle(this.requerimientoSeleccionado);
           console.log('🔄 Iniciando sincronización con SPRING para requerimiento aprobado...');
           try {
             await this.sincronizarRequerimientoSPRING(
@@ -1204,6 +1247,7 @@ export class AprobacionesAreaComponent implements OnInit {
           if (esAmbitoReq) {
             // Flujo por ámbitos: misma migración a SPRING que el flujo legado;
             // el resultado queda registrado en la cola de efectos de la ruta.
+            void this.invalidarStockDetalle(req);
             try {
               await this.sincronizarRequerimientoSPRING(req, true);
               sincronizados++;
@@ -1229,6 +1273,7 @@ export class AprobacionesAreaComponent implements OnInit {
             this.notificarEstadoRequerimiento(req, 'EN_APROBACION', estadoFinal);
           } else {
             // Sincronizar con SPRING igual que en aprobación individual desde modal
+            void this.invalidarStockDetalle(req);
             try {
               await this.sincronizarRequerimientoSPRING(req, true);
               sincronizados++;
@@ -2667,7 +2712,7 @@ export class AprobacionesAreaComponent implements OnInit {
       if (sesion === this.sesionDetallePendientes) this.loadingDetallePendientes = false;
     }
     if (sesion !== this.sesionDetallePendientes) return;
-    void this.actualizarStockDetalle();
+    void this.cargarStockDetalle();
 
     // Reordenar "descripcion - glosa" en líneas de servicio una vez que
     // las maestras están listas (los datos antiguos quedaron al revés)
@@ -2721,12 +2766,154 @@ export class AprobacionesAreaComponent implements OnInit {
     this.stockDetalle.set({ estado: 'inicial', idalmacen: '', fecha: null, stocks: new Map() });
   }
 
-  async actualizarStockDetalle(): Promise<void> {
+  // ---- Cache Dexie del stock del detalle (por ruc + almacén) ----
+
+  // Cache menor a este tiempo se sirve sin revalidar; más viejo se
+  // muestra al instante y se refresca en segundo plano (patrón
+  // stale-while-revalidate: rápido de abrir y siempre vigente).
+  private readonly STOCK_DETALLE_REVALIDA_MS = 60_000;
+
+  private claveStockDetalle(ruc: string, idalmacen: string): string {
+    return `${ruc}|${idalmacen}`;
+  }
+
+  /**
+   * Normaliza el almacén del requerimiento al código SPRING (H###).
+   * Misma regla que en la migración a SPRING: códigos numéricos de
+   * 1-3 dígitos se mapean por la maestra de almacenes en Dexie.
+   */
+  private async resolverAlmacenDetalle(req: any): Promise<string> {
+    const codigo = String(req?.idalmacen ?? req?.idAlmacen ?? '').trim();
+    if (!codigo) return '';
+    if (codigo.length <= 3 && !isNaN(Number(codigo))) {
+      try {
+        const almacenes = await this.dexieService.showAlmacenes();
+        const encontrado = (almacenes || []).find(
+          (a: any) => String(a?.almacen ?? '').trim() === codigo,
+        );
+        if (encontrado?.idalmacen) return String(encontrado.idalmacen).trim();
+      } catch { /* fallback al formato estándar */ }
+      return 'H' + codigo.padStart(3, '0');
+    }
+    return codigo;
+  }
+
+  /**
+   * Carga el stock del detalle mostrando primero el cache Dexie del
+   * almacén (apertura instantánea). Si el cache es reciente se sirve
+   * tal cual; si ya pasó el TTL se revalida en segundo plano contra el
+   * API y la vista se actualiza sola al llegar la respuesta. Solo cae
+   * al API con spinner cuando no hay cache o le faltan códigos.
+   * El botón "Actualizar stock" sigue yendo directo al API.
+   */
+  async cargarStockDetalle(): Promise<void> {
+    if (!this.displayDetallePendientesModal || !this.mostrarStockDetalle) return;
+    const sesion = this.sesionDetallePendientes;
+    const requerimiento = this.requerimientoDetallePendientes;
+    const ruc = String(requerimiento?.ruc || this.usuario?.ruc || '').trim();
+    const idalmacen = await this.resolverAlmacenDetalle(requerimiento);
+    if (sesion !== this.sesionDetallePendientes) return;
+    if (ruc && idalmacen) {
+      try {
+        const cache = await this.dexieService.getStockDetalleCache(
+          this.claveStockDetalle(ruc, idalmacen),
+        );
+        if (sesion !== this.sesionDetallePendientes) return;
+        const codigosReq = new Set(
+          this.getDetallesPendientes()
+            .map((d: any) => String(d?.codigo ?? '').trim())
+            .filter((c: string) => c !== ''),
+        );
+        const cubreTodos = codigosReq.size > 0 &&
+          [...codigosReq].every((c) =>
+            (cache?.items ?? []).some(
+              (i: any) => String(i?.codigo ?? '').trim() === c && typeof i?.stockActual === 'number',
+            ),
+          );
+        if (cubreTodos) {
+          const stocks = new Map<string, number>();
+          for (const item of cache!.items) {
+            const c = String(item?.codigo ?? '').trim();
+            if (c && typeof item?.stockActual === 'number' && Number.isFinite(item.stockActual)) {
+              stocks.set(c, item.stockActual);
+            }
+          }
+          const fechaCache = cache!.fechaSync ? new Date(cache!.fechaSync) : null;
+          this.stockDetalle.set({
+            estado: 'ok',
+            idalmacen,
+            fecha: fechaCache ?? new Date(),
+            stocks,
+          });
+          // Revalidación silenciosa: muestra el cache ya, pero actualiza
+          // en background para no dejar stock desfasado en pantalla.
+          const antiguedad = fechaCache ? Date.now() - fechaCache.getTime() : Infinity;
+          if (antiguedad > this.STOCK_DETALLE_REVALIDA_MS) {
+            void this.actualizarStockDetalle({ silencioso: true });
+          }
+          return;
+        }
+      } catch { /* cache ilegible -> consultar API */ }
+    }
+    await this.actualizarStockDetalle();
+  }
+
+  /** Persiste la última consulta del API en Dexie, fusionando por código. */
+  private async guardarStockDetalleCache(
+    ruc: string,
+    idalmacen: string,
+    stocks: Map<string, number>,
+  ): Promise<void> {
+    if (!ruc || !idalmacen || !stocks.size) return;
+    try {
+      const clave = this.claveStockDetalle(ruc, idalmacen);
+      const prev = await this.dexieService.getStockDetalleCache(clave).catch(() => undefined);
+      const itemsPorCodigo = new Map<string, number>();
+      for (const item of prev?.items ?? []) {
+        const c = String(item?.codigo ?? '').trim();
+        if (c && typeof item?.stockActual === 'number') itemsPorCodigo.set(c, item.stockActual);
+      }
+      for (const [codigo, stockActual] of stocks) itemsPorCodigo.set(codigo, stockActual);
+      await this.dexieService.saveStockDetalleCache({
+        clave,
+        ruc,
+        idalmacen,
+        items: [...itemsPorCodigo.entries()].map(([codigo, stockActual]) => ({ codigo, stockActual })),
+        fechaSync: new Date().toISOString(),
+      });
+    } catch { /* el cache es best-effort */ }
+  }
+
+  /**
+   * Invalida el cache del almacén origen/destino del requerimiento.
+   * Se usa tras una aprobación final: la transferencia generada ya
+   * movió stock, así que la próxima apertura debe ir al API.
+   */
+  private async invalidarStockDetalle(requerimiento: any): Promise<void> {
+    try {
+      const ruc = String(requerimiento?.ruc || this.usuario?.ruc || '').trim();
+      if (!ruc) return;
+      const origen = await this.resolverAlmacenDetalle(requerimiento);
+      const destino = await this.resolverAlmacenDetalle({
+        idalmacen: requerimiento?.idalmacen_destino ?? requerimiento?.idalmacenDestino,
+      });
+      for (const alm of new Set([origen, destino].filter((a) => a !== ''))) {
+        await this.dexieService.deleteStockDetalleCache(this.claveStockDetalle(ruc, alm));
+      }
+    } catch { /* best-effort */ }
+  }
+
+  async actualizarStockDetalle(opciones?: { silencioso?: boolean }): Promise<void> {
+    const silencioso = opciones?.silencioso === true;
     if (!this.displayDetallePendientesModal || !this.mostrarStockDetalle || this.stockDetalle().estado === 'cargando') return;
     const consulta = ++this.consultaStockDetalle;
     const sesion = this.sesionDetallePendientes;
     const requerimiento = this.requerimientoDetallePendientes;
-    this.stockDetalle.set({ estado: 'cargando', idalmacen: '', fecha: null, stocks: new Map() });
+    // En modo silencioso se mantiene el cache visible: no se pone
+    // 'cargando' (evita el parpadeo del spinner al revalidar).
+    if (!silencioso) {
+      this.stockDetalle.set({ estado: 'cargando', idalmacen: '', fecha: null, stocks: new Map() });
+    }
     const vigente = () => consulta === this.consultaStockDetalle && sesion === this.sesionDetallePendientes &&
       this.displayDetallePendientesModal;
     try {
@@ -2737,9 +2924,8 @@ export class AprobacionesAreaComponent implements OnInit {
       const respuesta = await firstValueFrom(this.aprobacionesAreaService.consultarStockDetalle({
         idrequerimiento, ruc, documentoidentidad, modoGerencia: this.modoGerencia, modoNivel3: this.modoNivel3
       }).pipe(timeout(30000)));
-      if (!vigente()) return;
       if (respuesta?.estado === 'SIN_ALMACEN') {
-        this.stockDetalle.set({ estado: 'sin-almacen', idalmacen: '', fecha: null, stocks: new Map() });
+        if (vigente()) this.stockDetalle.set({ estado: 'sin-almacen', idalmacen: '', fecha: null, stocks: new Map() });
         return;
       }
       if (respuesta?.estado !== 'OK' || !respuesta.idalmacen?.trim() || !Array.isArray(respuesta.items)) {
@@ -2752,9 +2938,16 @@ export class AprobacionesAreaComponent implements OnInit {
           stocks.set(codigo, item.stockActual);
         }
       }
+      // Persistir en Dexie aunque el modal ya se haya cerrado o
+      // cambiado de requerimiento: el dato sigue siendo válido para
+      // ese almacén y alimenta la próxima apertura.
+      void this.guardarStockDetalleCache(ruc, respuesta.idalmacen.trim(), stocks);
+      if (!vigente()) return;
       this.stockDetalle.set({ estado: 'ok', idalmacen: respuesta.idalmacen.trim(), fecha: new Date(), stocks });
     } catch {
-      if (vigente()) this.stockDetalle.set({ estado: 'error', idalmacen: '', fecha: null, stocks: new Map() });
+      // En silencioso un fallo no pisa el cache mostrado; el usuario
+      // sigue viendo la última data conocida con su fecha.
+      if (!silencioso && vigente()) this.stockDetalle.set({ estado: 'error', idalmacen: '', fecha: null, stocks: new Map() });
     }
   }
 
@@ -3042,6 +3235,7 @@ export class AprobacionesAreaComponent implements OnInit {
           Swal.fire('Éxito', item?.mensaje || 'Requerimiento aprobado - Pendiente del siguiente nivel', 'success');
         } else {
           // Migrar a SPRING tras aprobación exitosa
+          void this.invalidarStockDetalle(this.requerimientoDetallePendientes);
           let migrado = false;
           try {
             console.log('🔄 Migrando requerimiento aprobado a SPRING...');
@@ -3177,10 +3371,10 @@ export class AprobacionesAreaComponent implements OnInit {
     this.activeTabIndex = event.index;
 
     // Cargar datos según el tab seleccionado
-    if (event.index === 1 && this.misRequerimientos.length === 0) {
+    if ((event.index === 1 || event.index === 2) && this.misRequerimientos.length === 0) {
       this.cargarMisRequerimientos();
     } else if (
-      event.index === 2 &&
+      event.index === 3 &&
       this.todosRequerimientos.length === 0 &&
       this.usuario?.idrol === 'TI'
     ) {
