@@ -1,0 +1,201 @@
+<div class="backups-container">
+  <div class="d-flex justify-content-between align-items-center mb-4">
+    <h4 class="m-0 fw-bold">Backups de LOGISTICA_QAS</h4>
+    <button class="btn btn-outline-primary" (click)="cargar()" [disabled]="loading()">
+      <i class="bx bx-refresh me-2"></i>Actualizar
+    </button>
+  </div>
+
+  <!-- Resumen -->
+  <div class="row g-3 mb-4" *ngIf="resumen() as r">
+    <div class="col-md-3">
+      <div class="card resumen-card h-100">
+        <div class="card-body text-center">
+          <div class="resumen-label">Último backup</div>
+          <p-tag
+            [severity]="getEstadoSeverity(r.ultimoBackup?.estado ?? 'ERROR')"
+            [value]="r.ultimoBackup ? (r.ultimoBackup.estado === 'OK' ? 'Correcto' : r.ultimoBackup.estado) : 'Sin backups'">
+          </p-tag>
+          <div class="resumen-detalle" *ngIf="r.ultimoBackup">
+            {{ r.ultimoBackup.fechaInicio | date:'dd/MM/yyyy HH:mm' }}
+            <span *ngIf="r.ultimoBackup.diasDesdeUltimo != null"> (hace {{ r.ultimoBackup.diasDesdeUltimo }}d)</span>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="col-md-3">
+      <div class="card resumen-card h-100">
+        <div class="card-body text-center">
+          <div class="resumen-numero text-success">{{ r.resumen.okUltimoMes }}</div>
+          <div class="resumen-label">Correctos (30 días)</div>
+        </div>
+      </div>
+    </div>
+    <div class="col-md-3">
+      <div class="card resumen-card h-100">
+        <div class="card-body text-center">
+          <div class="resumen-numero text-danger">{{ r.resumen.erroresUltimoMes }}</div>
+          <div class="resumen-label">Con error (30 días)</div>
+        </div>
+      </div>
+    </div>
+    <div class="col-md-3">
+      <div class="card resumen-card h-100">
+        <div class="card-body text-center">
+          <div class="resumen-numero">{{ r.resumen.totalHistorico }}</div>
+          <div class="resumen-label">Total histórico</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Configuracion de PCs destino -->
+  <div class="card mb-4">
+    <div class="card-body">
+      <div class="d-flex justify-content-between align-items-center mb-3">
+        <h6 class="m-0 fw-bold"><i class="bx bx-server me-2"></i>PCs destino del backup</h6>
+        <button class="btn btn-sm btn-outline-primary" (click)="mostrarFormPc.set(!mostrarFormPc())">
+          <i class="bx bx-plus me-1"></i>Registrar PC
+        </button>
+      </div>
+
+      <div class="row g-2 align-items-end mb-3" *ngIf="mostrarFormPc()">
+        <div class="col-md-4">
+          <label class="form-label">Hostname de la PC</label>
+          <input type="text" class="form-control" [(ngModel)]="nuevaPc.pcNombre" placeholder="Ej: HPTLLE00542">
+        </div>
+        <div class="col-md-4">
+          <label class="form-label">Nombre del share</label>
+          <input type="text" class="form-control" [(ngModel)]="nuevaPc.shareNombre" placeholder="BackupsQAS">
+        </div>
+        <div class="col-md-4">
+          <button class="btn btn-primary me-2" (click)="guardarPc()" [disabled]="guardandoPc() || !nuevaPc.pcNombre.trim()">
+            <i class="bx bx-save me-1"></i>Guardar
+          </button>
+          <button class="btn btn-outline-secondary" (click)="mostrarFormPc.set(false)">Cancelar</button>
+        </div>
+        <div class="col-12">
+          <small class="text-muted">
+            La PC debe ejecutar una vez como administrador <code>setup_backup_logistica_qas_ADMIN.ps1</code>
+            para crear el share y la tarea programada. Este registro solo indica al sistema donde escribir el .bak.
+          </small>
+        </div>
+      </div>
+
+      <p-table [value]="configs()" [loading]="loadingConfig()" styleClass="p-datatable-sm">
+        <ng-template pTemplate="header">
+          <tr>
+            <th>PC</th>
+            <th>Ruta UNC</th>
+            <th>Horario</th>
+            <th>Retención</th>
+            <th>Estado</th>
+            <th style="width: 220px">Acciones</th>
+          </tr>
+        </ng-template>
+        <ng-template pTemplate="body" let-c>
+          <tr>
+            <td class="fw-bold">{{ c.pcNombre }}</td>
+            <td class="text-nowrap"><code>{{ c.uncRuta }}</code></td>
+            <td>{{ c.diaSemana }} {{ c.horaEjecucion }}</td>
+            <td>{{ c.retencion }} backups</td>
+            <td>
+              <p-tag [severity]="c.activo ? 'success' : 'secondary'" [value]="c.activo ? 'ACTIVA' : 'Inactiva'"></p-tag>
+            </td>
+            <td>
+              <button class="btn btn-sm btn-success me-1" *ngIf="!c.activo"
+                      (click)="activar(c)" [disabled]="activando() === c.idConfig"
+                      pTooltip="Usar esta PC como destino" tooltipPosition="top">
+                <i class="bx bx-check"></i> Usar
+              </button>
+              <button class="btn btn-sm btn-outline-secondary"
+                      (click)="probar(c)" [disabled]="probando() === c.idConfig"
+                      pTooltip="Validar acceso del SQL Server al share" tooltipPosition="top">
+                <i class="bx" [class.bx-loader-alt]="probando() === c.idConfig" [class.bx-spin]="probando() === c.idConfig"
+                   [class.bx-plug]="probando() !== c.idConfig"></i> Probar
+              </button>
+              <div class="mt-1" *ngIf="resultadoPrueba()?.idConfig === c.idConfig">
+                <small [class.text-success]="resultadoPrueba()!.accesible" [class.text-danger]="!resultadoPrueba()!.accesible">
+                  {{ resultadoPrueba()!.mensaje }}
+                </small>
+              </div>
+            </td>
+          </tr>
+        </ng-template>
+        <ng-template pTemplate="emptymessage">
+          <tr>
+            <td colspan="6" class="text-center text-muted py-3">
+              No hay PCs registradas. Registre una o ejecute el setup en la PC destino (se auto-registra).
+            </td>
+          </tr>
+        </ng-template>
+      </p-table>
+    </div>
+  </div>
+
+  <!-- Alerta si último backup es viejo o falló -->
+  <div class="alert alert-danger" *ngIf="resumen()?.ultimoBackup?.estado === 'ERROR'">
+    <i class="bx bx-error-circle me-2"></i>
+    El último backup falló: {{ resumen()?.ultimoBackup?.errorMsg }}
+  </div>
+  <div class="alert alert-warning" *ngIf="resumen()?.ultimoBackup && (resumen()!.ultimoBackup!.diasDesdeUltimo ?? 0) > 8">
+    <i class="bx bx-time-five me-2"></i>
+    Han pasado más de 8 días desde el último backup. Verifique la tarea programada.
+  </div>
+
+  <!-- Tabla historial -->
+  <div class="card">
+    <div class="card-body p-0">
+      <p-table
+        [value]="backups()"
+        [loading]="loading()"
+        [paginator]="true"
+        [rows]="15"
+        styleClass="p-datatable-sm p-datatable-striped"
+      >
+        <ng-template pTemplate="header">
+          <tr>
+            <th>Fecha</th>
+            <th>Archivo</th>
+            <th>Tamaño</th>
+            <th>Duración</th>
+            <th>Estado</th>
+            <th>Verificado</th>
+            <th>Origen</th>
+            <th>Error</th>
+          </tr>
+        </ng-template>
+        <ng-template pTemplate="body" let-b>
+          <tr>
+            <td>{{ b.fechaInicio | date:'dd/MM/yyyy HH:mm' }}</td>
+            <td class="text-nowrap" [pTooltip]="b.archivo" tooltipPosition="top">{{ nombreArchivo(b.archivo) }}</td>
+            <td>{{ b.tamanoMB != null ? (b.tamanoMB | number:'1.0-1') + ' MB' : '—' }}</td>
+            <td>{{ formatDuracion(b.duracionSeg) }}</td>
+            <td><p-tag [severity]="getEstadoSeverity(b.estado)" [value]="b.estado"></p-tag></td>
+            <td>
+              <p-tag *ngIf="b.estado === 'OK'"
+                     [severity]="b.verificado ? 'success' : 'warn'"
+                     [value]="b.verificado ? 'Verificado' : 'Sin verificar'">
+              </p-tag>
+            </td>
+            <td>{{ b.origen }}</td>
+            <td class="error-cell" [pTooltip]="b.errorMsg" tooltipPosition="top">
+              {{ b.errorMsg ? (b.errorMsg.length > 60 ? b.errorMsg.substring(0, 60) + '…' : b.errorMsg) : '' }}
+            </td>
+          </tr>
+        </ng-template>
+        <ng-template pTemplate="emptymessage">
+          <tr>
+            <td colspan="8">
+              <div class="empty-state">
+                <i class="bx bx-data bx-lg"></i>
+                <p *ngIf="!error()">No hay backups registrados aún. El primer backup corre los viernes a las 18:00.</p>
+                <p *ngIf="error()">{{ error() }}</p>
+              </div>
+            </td>
+          </tr>
+        </ng-template>
+      </p-table>
+    </div>
+  </div>
+</div>
