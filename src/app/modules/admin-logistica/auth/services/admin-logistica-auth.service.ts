@@ -122,6 +122,7 @@ export class AdminLogisticaAuthService {
       { id: 'APLOGIST', nombre: 'Aprobador Consumo' },
       { id: 'FINANZAS', nombre: 'Finanzas' },
       { id: 'GERENTE', nombre: 'Gerente' },
+      { id: 'CONTABILIDAD', nombre: 'Contabilidad' },
     ];
 
     // TILOGIST ve todos los roles

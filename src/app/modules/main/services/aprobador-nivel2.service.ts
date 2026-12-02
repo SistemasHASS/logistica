@@ -10,6 +10,12 @@ export interface EstadoAprobadorNivel2 {
   esAprobador: boolean;
   /** Es el aprobador vigente (primer disponible por orden) en al menos una empresa */
   esVigente: boolean;
+  /**
+   * Tiene reqs pendientes delegados por segregación: es miembro de la
+   * cadena y le toca aprobar reqs donde el vigente global ya intervino
+   * (solicitante o aprobador N1).
+   */
+  tienePendientes: boolean;
 }
 
 /**
@@ -27,6 +33,7 @@ export class AprobadorNivel2Service {
     verificado: false,
     esAprobador: false,
     esVigente: false,
+    tienePendientes: false,
   });
   readonly estado = this._estado.asReadonly();
 
@@ -39,7 +46,7 @@ export class AprobadorNivel2Service {
   async verificar(): Promise<boolean> {
     const identidad = await this.resolverIdentidad();
     if (!identidad) {
-      this._estado.set({ verificado: true, esAprobador: false, esVigente: false });
+      this._estado.set({ verificado: true, esAprobador: false, esVigente: false, tienePendientes: false });
       return false;
     }
     try {
@@ -49,16 +56,17 @@ export class AprobadorNivel2Service {
       const data = this.parseResultado(res);
       const esAprobador = data?.esAprobador === 1 || data?.esAprobador === true;
       const esVigente = data?.esVigente === 1 || data?.esVigente === true;
-      this._estado.set({ verificado: true, esAprobador, esVigente });
+      const tienePendientes = data?.tienePendientes === 1 || data?.tienePendientes === true;
+      this._estado.set({ verificado: true, esAprobador, esVigente, tienePendientes });
       return esAprobador;
     } catch {
-      this._estado.set({ verificado: true, esAprobador: false, esVigente: false });
+      this._estado.set({ verificado: true, esAprobador: false, esVigente: false, tienePendientes: false });
       return false;
     }
   }
 
   invalidar(): void {
-    this._estado.set({ verificado: false, esAprobador: false, esVigente: false });
+    this._estado.set({ verificado: false, esAprobador: false, esVigente: false, tienePendientes: false });
   }
 
   /** DNI del usuario logueado; fallback al username de la sesión admin-logistica */

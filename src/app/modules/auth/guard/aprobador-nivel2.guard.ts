@@ -1,5 +1,5 @@
 import { Injectable } from '@angular/core';
-import { CanActivate } from '@angular/router';
+import { CanActivate, Router } from '@angular/router';
 import { AuthService } from '../services/auth.service';
 import { AprobadorNivel2Service } from '@/app/modules/main/services/aprobador-nivel2.service';
 import { AprobacionesAmbitosService } from '@/app/modules/main/services/aprobaciones-ambitos.service';
@@ -7,7 +7,8 @@ import { AprobacionesAmbitosService } from '@/app/modules/main/services/aprobaci
 /**
  * Guard de la bandeja Aprobación Gerencia (nivel 2).
  * Permite acceso a roles aprobadores existentes, a cualquier usuario
- * cuyo DNI esté en la cadena nivel 2 legada, y a aprobadores N2 del
+ * cuyo DNI esté en la cadena nivel 2 legada (vigente o miembro con
+ * pendientes delegados por segregación), y a aprobadores N2 del
  * flujo por ámbitos.
  */
 @Injectable({ providedIn: 'root' })
@@ -16,13 +17,17 @@ export class AprobadorNivel2Guard implements CanActivate {
     private auth: AuthService,
     private nivel2: AprobadorNivel2Service,
     private ambitos: AprobacionesAmbitosService,
+    private router: Router,
   ) {}
 
   async canActivate(): Promise<boolean> {
     if (await this.auth.isAprobador()) return true;
     await this.nivel2.esAprobadorNivel2(); // asegura estado verificado
-    if (this.nivel2.estado().esVigente) return true;
-    return this.tienePermisoAmbitoN2();
+    const e = this.nivel2.estado();
+    if (e.esVigente || e.tienePendientes) return true;
+    if (await this.tienePermisoAmbitoN2()) return true;
+    this.router.navigate(['/main/catalogo-items']);
+    return false;
   }
 
   private async tienePermisoAmbitoN2(): Promise<boolean> {

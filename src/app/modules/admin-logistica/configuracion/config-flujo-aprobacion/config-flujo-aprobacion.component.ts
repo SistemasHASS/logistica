@@ -63,7 +63,8 @@ export class ConfigFlujoAprobacionComponent implements OnInit {
 
   rolesNivel2 = [
     { label: 'GERENTE', value: 'GERENTE' },
-    { label: 'SUBGERENTE', value: 'SUBGERENTE' }
+    { label: 'SUBGERENTE', value: 'SUBGERENTE' },
+    { label: 'CONTABILIDAD', value: 'CONTABILIDAD' }
   ];
 
   rolesNivel3 = [

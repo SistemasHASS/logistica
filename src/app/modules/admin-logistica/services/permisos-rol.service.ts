@@ -65,6 +65,7 @@ export const ROLES_SISTEMA = [
   { idrol: 'APLOGIST',  nombre: 'Aprobador Consumo' },
   { idrol: 'FINANZAS',  nombre: 'Finanzas' },
   { idrol: 'GERENTE',   nombre: 'Gerente' },
+  { idrol: 'CONTABILIDAD', nombre: 'Contabilidad' },
 ];
 
 @Injectable({ providedIn: 'root' })

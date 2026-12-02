@@ -80,16 +80,22 @@
         <li class="nav-item" role="presentation">
           <button class="nav-link" [class.active]="activeTabIndex === 1" (click)="activeTabIndex = 1; cargarMisRequerimientos()" type="button">
             <i class="bx bx-user me-1"></i> Aprobados
-            <span class="tab-badge ms-1">{{ misRequerimientos.length }}</span>
+            <span class="tab-badge ms-1">{{ misRequerimientosAprobados.length }}</span>
+          </button>
+        </li>
+        <li class="nav-item" role="presentation">
+          <button class="nav-link" [class.active]="activeTabIndex === 2" (click)="activeTabIndex = 2; cargarMisRequerimientos()" type="button">
+            <i class="bx bx-x-circle me-1"></i> Rechazados
+            <span class="tab-badge ms-1">{{ misRequerimientosRechazados.length }}</span>
           </button>
         </li>
         <li class="nav-item" role="presentation" *ngIf="usuario?.idrol === 'TI'">
-          <button class="nav-link" [class.active]="activeTabIndex === 2" (click)="activeTabIndex = 2; cargarTodosRequerimientos()" type="button">
+          <button class="nav-link" [class.active]="activeTabIndex === 3" (click)="activeTabIndex = 3; cargarTodosRequerimientos()" type="button">
             <i class="bx bx-list-ul me-1"></i> Todos los Requerimientos
           </button>
         </li>
         <li class="nav-item" role="presentation" *ngIf="usuario?.idrol.includes('ADLOGIST') || usuario?.idrol.includes('TILOGIST') || usuario?.idrol.includes('APLOGIST') || usuario?.idrol.includes('JLOLOGIST') || usuario?.idrol.includes('LOLOGIST')">
-          <button class="nav-link" [class.active]="activeTabIndex === 3" (click)="activeTabIndex = 3; cargarRequerimientosAnulados()" type="button">
+          <button class="nav-link" [class.active]="activeTabIndex === 4" (click)="activeTabIndex = 4; cargarRequerimientosAnulados()" type="button">
             <i class="bx bx-block me-1"></i> Anulados
             <span class="tab-badge ms-1">{{ requerimientosAnulados.length }}</span>
           </button>
@@ -305,9 +311,9 @@
           </div>
         </div>
 
-        <!-- Tab 2: Mis Requerimientos -->
+        <!-- Tab 2: Mis Requerimientos (Aprobados) -->
         <div *ngIf="activeTabIndex === 1">
-          <p-table #dtMis [value]="misRequerimientos" [loading]="loadingMisRequerimientos" [showCurrentPageReport]="true"
+          <p-table #dtMis [value]="misRequerimientosAprobados" [loading]="loadingMisRequerimientos" [showCurrentPageReport]="true"
                    currentPageReportTemplate="Mostrando {first} a {last} de {totalRecords} requerimientos"
                    emptyMessage="No hay requerimientos aprobados por gerencia"
                    [paginator]="true" [rows]="10" [rowsPerPageOptions]="[10,25,50]" styleClass="p-datatable-sm">
@@ -440,8 +446,117 @@
           </p-table>
         </div>
 
-        <!-- Tab 3: Todos los Requerimientos (Solo TI) -->
-        <div *ngIf="activeTabIndex === 2 && usuario?.idrol === 'TI'">
+        <!-- Tab 3: Rechazados por este aprobador -->
+        <div *ngIf="activeTabIndex === 2">
+          <p-table #dtRech [value]="misRequerimientosRechazados" [loading]="loadingMisRequerimientos" [showCurrentPageReport]="true"
+                   currentPageReportTemplate="Mostrando {first} a {last} de {totalRecords} requerimientos"
+                   emptyMessage="No hay requerimientos rechazados"
+                   [paginator]="true" [rows]="10" [rowsPerPageOptions]="[10,25,50]" styleClass="p-datatable-sm">
+            <ng-template pTemplate="header">
+              <tr>
+                <th>
+                  <div class="th-filtro">
+                    <span>Número</span>
+                    <p-columnFilter field="numeroFiltro" matchMode="contains" display="menu" filterOn="input"
+                                    [showOperator]="false" [showMatchModes]="false" [showAddButton]="false" [maxConstraints]="1">
+                      <ng-template pTemplate="filter" let-value let-filter="filterCallback">
+                        <input type="text" pInputText class="w-100" placeholder="Buscar número..."
+                               [ngModel]="value" (ngModelChange)="filter($event)">
+                      </ng-template>
+                    </p-columnFilter>
+                  </div>
+                </th>
+                <th>
+                  <div class="th-filtro">
+                    <span>Area</span>
+                    <p-columnFilter field="nombreArea" matchMode="contains" display="menu" filterOn="input"
+                                    [showOperator]="false" [showMatchModes]="false" [showAddButton]="false" [maxConstraints]="1">
+                      <ng-template pTemplate="filter" let-value let-filter="filterCallback">
+                        <input type="text" pInputText class="w-100" placeholder="Buscar área..."
+                               [ngModel]="value" (ngModelChange)="filter($event)">
+                      </ng-template>
+                    </p-columnFilter>
+                  </div>
+                </th>
+                <th>
+                  <div class="th-filtro">
+                    <span>Fecha</span>
+                    <p-columnFilter field="fechaTexto" matchMode="contains" display="menu" filterOn="input"
+                                    [showOperator]="false" [showMatchModes]="false" [showAddButton]="false" [maxConstraints]="1">
+                      <ng-template pTemplate="filter" let-value let-filter="filterCallback">
+                        <input type="text" pInputText class="w-100" placeholder="dd/mm/aaaa"
+                               [ngModel]="value" (ngModelChange)="filter($event)">
+                      </ng-template>
+                    </p-columnFilter>
+                  </div>
+                </th>
+                <th>
+                  <div class="th-filtro">
+                    <span>Descripción</span>
+                    <p-columnFilter field="glosa" matchMode="contains" display="menu" filterOn="input"
+                                    [showOperator]="false" [showMatchModes]="false" [showAddButton]="false" [maxConstraints]="1">
+                      <ng-template pTemplate="filter" let-value let-filter="filterCallback">
+                        <input type="text" pInputText class="w-100" placeholder="Buscar glosa..."
+                               [ngModel]="value" (ngModelChange)="filter($event)">
+                      </ng-template>
+                    </p-columnFilter>
+                  </div>
+                </th>
+                <th>
+                  <div class="th-filtro">
+                    <span>Estado</span>
+                    <p-columnFilter field="estadoFiltro" matchMode="in" display="menu" filterOn="input"
+                                    [showOperator]="false" [showMatchModes]="false" [showAddButton]="false" [maxConstraints]="1">
+                      <ng-template pTemplate="filter" let-value let-filter="filterCallback">
+                        <p-multiSelect [ngModel]="value" (ngModelChange)="filter($event)"
+                                       [options]="estadoRechazadosOpciones" optionLabel="label" optionValue="value"
+                                       [filter]="true" filterPlaceholder="Buscar" [showToggleAll]="true"
+                                       placeholder="Seleccionar" styleClass="w-100" appendTo="body"></p-multiSelect>
+                      </ng-template>
+                    </p-columnFilter>
+                  </div>
+                </th>
+                <th>
+                  <div class="d-flex align-items-center justify-content-center gap-1">
+                    <span>Acciones</span>
+                    @if (dtRech.hasFilter()) {
+                      <button class="btn btn-outline-secondary btn-sm" (click)="dtRech.clear()"
+                              pTooltip="Limpiar filtros" tooltipPosition="top">
+                        <i class="bx bx-x"></i>
+                      </button>
+                    }
+                  </div>
+                </th>
+              </tr>
+            </ng-template>
+            <ng-template pTemplate="body" let-req>
+              <tr>
+                <td>
+                  <span class="d-none d-md-inline">{{ req.idrequerimiento | numeroRequerimiento : req.RequisicionNumero }}</span>
+                  <span class="d-inline d-md-none">{{ req.idrequerimiento | numeroRequerimiento : req.RequisicionNumero : true }}</span>
+                </td>
+                <td>{{ req.nombreArea }}</td>
+                <td>{{ (req.fechaRegistro || req.fecha) | date: 'dd/MM/yyyy' }}</td>
+                <td>{{ req.glosa || 'Sin descripción' }}</td>
+                <td>
+                  <p-tag [severity]="(req.estadoAprobacion || req.estados) === 'DEVUELTO' ? 'warn' : 'danger'">
+                    {{ req.estadoAprobacion || req.estados || req.estado }}
+                  </p-tag>
+                </td>
+                <td>
+                  <button pButton type="button" icon="icon icon-eye"
+                          class="p-button-sm p-button-info text-white"
+                          (click)="verDetalle(req)"
+                          label="Ver">
+                  </button>
+                </td>
+              </tr>
+            </ng-template>
+          </p-table>
+        </div>
+
+        <!-- Tab 4: Todos los Requerimientos (Solo TI) -->
+        <div *ngIf="activeTabIndex === 3 && usuario?.idrol === 'TI'">
           <p-table #dtTodos [value]="todosRequerimientos" [loading]="loadingTodos"
                    [paginator]="true" [rows]="10" styleClass="p-datatable-sm">
             <ng-template pTemplate="header">
@@ -574,8 +689,8 @@
           </p-table>
         </div>
 
-        <!-- Tab 4: Anulados -->
-        <div *ngIf="activeTabIndex === 3">
+        <!-- Tab 5: Anulados -->
+        <div *ngIf="activeTabIndex === 4">
           <p-table #dtAnul [value]="requerimientosAnulados" [loading]="loadingAnulados"
                    [paginator]="true" [rows]="10" [showCurrentPageReport]="true"
                    currentPageReportTemplate="Mostrando {first} a {last} de {totalRecords} requerimientos"

@@ -150,6 +150,9 @@ const MODULOS_POR_ROL: Record<string, string[]> = {
   APLOGIST:  ['catalogo-items', 'dashboard-oplogist', 'dashboard-aprobaciones-area', 'notificaciones', 'parametros', 'requerimientos', 'aprobaciones-area', 'reporte-aprobaciones-area', 'catalogo-items', 'seguimiento-req-compra', 'reporte-mis-req-compra', 'analisis-req-compra', 'seguimiento-req-consumo'],
   FINANZAS:  ['catalogo-items', 'dashboard-finanzas', 'aprobaciones-oc', 'aprobaciones-os'],
   GERENTE:   ['catalogo-items', 'dashboard-gerencia', 'aprobaciones-gerencia'],
+  // CONTABILIDAD: solo consultas; "Aprobación Gerencia" se inyecta por
+  // identidad (DNI en cadena N2) via conItemsNivelesSuperiores().
+  CONTABILIDAD: ['catalogo-items'],
   // GERENTE:   ['catalogo-items', 'dashboard-gerencia', 'aprobaciones-gerencia', 'aprobaciones-oc', 'aprobaciones-os'],
 };
 
@@ -417,7 +420,7 @@ export class LayoutConfigService {
   }
 
   // Roles que SIEMPRE usan menú accordion (fallback sin depender de BD)
-  private readonly ROLES_ACCORDION_DEFAULT = new Set(['JLOLOGIST', 'GERENTE', 'FINANZAS']);
+  private readonly ROLES_ACCORDION_DEFAULT = new Set(['JLOLOGIST', 'GERENTE', 'FINANZAS', 'CONTABILIDAD']);
 
   /** Determina el tipo de menú a usar para un rol (soporta roles concatenados por coma) */
   getMenuType(idrol: string): MenuType {
@@ -497,13 +500,15 @@ export class LayoutConfigService {
   }
 
   /**
-   * Inyecta el item "Aprobación Gerencia" solo cuando el usuario es el
-   * aprobador VIGENTE nivel 2 (primer disponible por orden) — la bandeja
-   * solo sirve datos al vigente; mostrar el menú a otro miembro de la
-   * cadena dejaría una bandeja vacía confusa.
+   * Inyecta el item "Aprobación Gerencia" cuando el usuario es el aprobador
+   * VIGENTE nivel 2 (primer disponible por orden) o es un miembro de la
+   * cadena con pendientes delegados por segregación (el vigente ya intervino
+   * en el req como solicitante o aprobador N1). Mostrar el menú a un miembro
+   * sin pendientes dejaría una bandeja vacía confusa.
    */
   private conItemGerencia(menu: AccordionGroupConfig[]): AccordionGroupConfig[] {
-    if (!this.aprobadorNivel2.estado().esVigente) return menu;
+    const e = this.aprobadorNivel2.estado();
+    if (!e.esVigente && !e.tienePendientes) return menu;
     return this.inyectarItemAprobaciones(menu, 'aprobaciones-gerencia');
   }
 

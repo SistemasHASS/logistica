@@ -252,6 +252,8 @@ export class LayoutComponent {
       this.router.navigate(['main', 'dashboard-aprobaciones-area']);
     } else if (idrol.includes('FINANZA')) {
       this.router.navigate(['main', 'dashboard-finanzas']);
+    } else if (idrol.includes('CONTABILIDAD')) {
+      this.router.navigate(['main', 'aprobaciones-gerencia']);
     }
   }
 

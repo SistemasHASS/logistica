@@ -143,6 +143,9 @@ export class LoginComponent {
     } else if (this.tieneRol(rol, 'GERENTE')) {
       // 👈 rol gerencia - aprueba nivel 2 requerimientos y OC/OS
       this.router.navigate(['/main/aprobaciones-gerencia']);
+    } else if (this.tieneRol(rol, 'CONTABILIDAD')) {
+      // 👈 rol contabilidad - aprobador nivel 2 (área administrativa)
+      this.router.navigate(['/main/aprobaciones-gerencia']);
     } else {
       this.router.navigate(['/main/reporte_logistico']);
     }
