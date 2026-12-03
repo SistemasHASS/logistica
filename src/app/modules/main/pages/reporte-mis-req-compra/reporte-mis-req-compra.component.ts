@@ -120,8 +120,13 @@ export class ReporteMisReqCompraComponent implements OnInit {
   reqnum(r: any): string { return r.spr || r.id || ''; }
 
   private enriquecerFila(r: any): any {
-    // fecha estimada = creación + plazo según prioridad (PRIORIDADES_COMPRA)
-    const base = moment(r.freg, 'DD/MM/YYYY');
+    // fecha estimada = aprobación final (fGer) + plazo según prioridad
+    // (PRIORIDADES_COMPRA). Logística solo puede atender lo ya aprobado;
+    // contar desde la creación incluiría la espera de aprobación.
+    // Si el backend no emite fGer se cae a fap cuando el req está APROBADO;
+    // en flujo de aprobación no hay fecha compromiso (se muestra "En aprobación").
+    const fBase = r.fGer ?? (r.estadosReq === 'APROBADO' ? r.fap : null);
+    const base = fBase ? moment(fBase, 'DD/MM/YYYY') : moment.invalid();
     if (base.isValid() && r.est !== 'ANULADO') {
       const res = this.prioridadService.calcularPrioridad(
         (r.pri || '1') as any, 'COMPRA', undefined, false, base.toDate());
@@ -139,11 +144,25 @@ export class ReporteMisReqCompraComponent implements OnInit {
     return r;
   }
 
-  /** Celda "Fecha gerencia": fecha aprobación N2 / rechazo. */
+  /**
+   * Celda "Fecha gerencia": fecha de aprobación del nivel final del flujo
+   * configurado (N2 = DOS_NIVELES, N3 = TRES_NIVELES, N1 = UN_NIVEL).
+   * Mientras el req sigue en flujo muestra el nivel pendiente.
+   * fGer lo calcula el SP; si el backend es antiguo se cae a fap cuando
+   * el req ya está APROBADO.
+   */
   gerencia(r: any): CeldaFecha {
     if (this.estadoReq(r) === 'ANULADO')
       return { f: r.fap || '—', sub: r.estadosReq === 'DEVUELTO' ? 'Devuelto' : 'Rechazado', cls: 'neg' };
-    if (r.fap) return { f: r.fap, sub: '', cls: '' };
+    const fFinal = r.fGer ?? (r.estadosReq === 'APROBADO' ? r.fap : null);
+    if (fFinal) {
+      const niv = r.nivAp ?? r.nivelReq;
+      return { f: fFinal, sub: niv >= 2 ? `Aprobado N${niv}` : '', cls: '' };
+    }
+    if (r.estadosReq === 'APROBACION2')
+      return { f: r.fN2 || '—', sub: 'Pendiente N3', cls: 'warn' };
+    if (r.estadosReq === 'APROBACION1')
+      return { f: '—', sub: 'Pendiente N2', cls: 'muted' };
     return { f: '—', sub: 'Pendiente', cls: 'muted' };
   }
 
@@ -163,6 +182,12 @@ export class ReporteMisReqCompraComponent implements OnInit {
     if (esUrgente) {
       const oc = (r.ocs || []).find((o: any) => o.faprob);
       if (oc) return { f: '—', sub: `Urgente · OC aprobada ${oc.faprob}`, cls: 'warn' };
+    }
+    // aún en flujo de aprobación → no hay fecha compromiso
+    if (est === 'PENDIENTE') {
+      const nivel = r.estadosReq === 'APROBACION2' ? 'N3'
+                  : r.estadosReq === 'APROBACION1' ? 'N2' : 'N1';
+      return { f: '—', sub: `En aprobación ${nivel}`, cls: 'muted' };
     }
     if (r.fEstimadaTxt) {
       return r.diasVenc > 0
@@ -187,6 +212,7 @@ export class ReporteMisReqCompraComponent implements OnInit {
   fechaItem(r: any, d: any): CeldaFecha {
     if (d.fing) return { f: d.fing, sub: '', cls: 'ok' };
     if (this.estadoReq(r) === 'ANULADO') return { f: '—', sub: '', cls: 'muted' };
+    if (this.estadoReq(r) === 'PENDIENTE') return { f: '—', sub: 'En aprobación', cls: 'muted' };
     if (r.fEstimadaTxt)
       return r.diasVenc > 0
         ? { f: r.fEstimadaTxt, sub: 'Vencida', cls: 'neg' }
@@ -195,6 +221,8 @@ export class ReporteMisReqCompraComponent implements OnInit {
   }
 
   pctItem(d: any): number {
+    // pctLin del SP: piso por hito de etapa (0/25/50/75/100) + recibido
+    if (d.pctLin != null) return d.pctLin;
     if (d.etapa === 'ATENDIDO') return 100;
     const base = d.ped > 0 ? d.ped : d.cant;
     if (!base || base <= 0) return 0;
