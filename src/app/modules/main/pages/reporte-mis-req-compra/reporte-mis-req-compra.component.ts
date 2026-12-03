@@ -24,10 +24,8 @@ const EST_CLS: Record<string, string> = {
 const TIPOS = [{ v: 'TODOS', lbl: 'Todos' }, { v: 'Urgente', lbl: 'Urgente' }, { v: 'Regular', lbl: 'Regular' }];
 
 const AMBITOS = [{ v: 'TODOS', lbl: 'Todos' }, { v: 'MIOS', lbl: 'Míos' }, { v: 'AREA', lbl: 'De mi área' }];
-const ORDENES = [{ v: 'RECIENTES', lbl: 'Más recientes' }, { v: 'ATRASO', lbl: 'Mayor atraso' }];
 
 interface CeldaFecha { f: string; sub: string; cls: string; }
-interface Tarjeta { id: string; lbl: string; total: number; cls: string; activa: boolean; }
 
 @Component({
   selector: 'app-reporte-mis-req-compra',
@@ -42,24 +40,18 @@ export class ReporteMisReqCompraComponent implements OnInit {
   readonly estCls = EST_CLS;
   readonly tipos = TIPOS;
   readonly ambitos = AMBITOS;
-  readonly ordenes = ORDENES;
 
   // filtros (client-side)
   busqueda = '';
   filtroTipo = 'TODOS';
   filtroEstado = 'TODOS';
   filtroAmbito = 'TODOS';
-  fechaDesde = '';   // YYYY-MM-DD, sobre la fecha de creación
-  fechaHasta = '';
-  soloVencidos = false;
-  orden = 'RECIENTES';
   first = 0;         // primer registro de la página visible
   readonly estadoOpciones = [{ v: 'TODOS', lbl: 'Todos' }, ...ESTADOS.map(e => ({ v: e, lbl: EST_LBL[e] }))];
 
   // data
   data: any[] = [];
   dataFiltrada: any[] = [];   // se recalcula en aplicarFiltros()
-  tarjetas: Tarjeta[] = [];
   avisoSpring = false;        // el SP no pudo consultar SPRING
   expanded = new Set<string>();
   cargando = false;
@@ -221,10 +213,6 @@ export class ReporteMisReqCompraComponent implements OnInit {
   /** APLOGIST ve además los requerimientos de sus áreas. */
   get esJefeArea(): boolean { return (this.usuario?.idrol ?? '').includes('APLOGIST'); }
 
-  esVencido(r: any): boolean {
-    return r.diasVenc > 0 && !['ATENDIDO', 'ANULADO'].includes(this.estadoReq(r));
-  }
-
   private esMio(r: any): boolean {
     return String(r.dni ?? '').trim() === String(this.usuario?.documentoidentidad ?? '').trim();
   }
@@ -234,65 +222,20 @@ export class ReporteMisReqCompraComponent implements OnInit {
     return this.filtroAmbito === 'MIOS' ? this.esMio(r) : !this.esMio(r);
   }
 
-  private matchFecha(r: any): boolean {
-    if (!this.fechaDesde && !this.fechaHasta) return true;
-    const f = moment(r.freg, 'DD/MM/YYYY').format('YYYY-MM-DD');
-    return (!this.fechaDesde || f >= this.fechaDesde) && (!this.fechaHasta || f <= this.fechaHasta);
-  }
-
-  get rangoInvalido(): boolean {
-    return !!this.fechaDesde && !!this.fechaHasta && this.fechaDesde > this.fechaHasta;
-  }
-
   /**
-   * Recalcula tabla y tarjetas y vuelve a la página 1.
+   * Recalcula la tabla y vuelve a la página 1.
    * Se llama solo al cargar datos o cambiar un filtro, no en cada refresco de la vista.
    */
   aplicarFiltros() {
-    // filtros generales (sin estado ni vencidos): base de las tarjetas de resumen
+    // el orden es el que entrega el SP
     const base = this.data.filter(r =>
       (this.filtroTipo === 'TODOS' || r.tipo === this.filtroTipo)
       && this.matchAmbito(r)
-      && this.matchFecha(r)
       && this.matchBusqueda(r));
 
-    const filas = base.filter(r =>
-      (this.filtroEstado === 'TODOS' || this.estadoReq(r) === this.filtroEstado)
-      && (!this.soloVencidos || this.esVencido(r)));
-    // "Más recientes" conserva el orden que entrega el SP
-    if (this.orden === 'ATRASO') {
-      const atraso = (r: any) => this.esVencido(r) ? r.diasVenc : 0;
-      filas.sort((a, b) => atraso(b) - atraso(a));
-    }
-
-    this.dataFiltrada = filas;
-    this.tarjetas = this.calcularTarjetas(base);
+    this.dataFiltrada = base.filter(r =>
+      this.filtroEstado === 'TODOS' || this.estadoReq(r) === this.filtroEstado);
     this.first = 0;
-  }
-
-  private calcularTarjetas(base: any[]): Tarjeta[] {
-    const porEstado = (e: string) => base.filter(r => this.estadoReq(r) === e).length;
-    const sinVenc = !this.soloVencidos;
-    return [
-      { id: 'TODOS', lbl: 'Total', total: base.length, cls: 'k-total',
-        activa: sinVenc && this.filtroEstado === 'TODOS' },
-      { id: 'VENCIDOS', lbl: 'Vencidos', total: base.filter(r => this.esVencido(r)).length, cls: 'k-venc',
-        activa: this.soloVencidos && this.filtroEstado === 'TODOS' },
-      { id: 'EN_PROCESO', lbl: EST_LBL['EN_PROCESO'], total: porEstado('EN_PROCESO'), cls: 'k-proc',
-        activa: sinVenc && this.filtroEstado === 'EN_PROCESO' },
-      { id: 'ATENDIDO', lbl: 'Atendidos', total: porEstado('ATENDIDO'), cls: 'k-atend',
-        activa: sinVenc && this.filtroEstado === 'ATENDIDO' }
-    ];
-  }
-
-  trackTarjeta(_i: number, t: Tarjeta): string { return t.id; }
-
-  /** Clic en una tarjeta: aplica su filtro; un segundo clic lo quita. */
-  aplicarTarjeta(t: Tarjeta) {
-    const id = t.activa ? 'TODOS' : t.id;
-    this.soloVencidos = id === 'VENCIDOS';
-    this.filtroEstado = id === 'VENCIDOS' ? 'TODOS' : id;
-    this.aplicarFiltros();
   }
 
   toggleExpand(id: string) {
@@ -449,8 +392,7 @@ export class ReporteMisReqCompraComponent implements OnInit {
     });
     XLSX.utils.book_append_sheet(wb, wsDet, 'Detalle por ítem');
 
-    const suf = (this.filtroEstado === 'TODOS' ? '' : '_' + this.filtroEstado.toLowerCase())
-      + (this.soloVencidos ? '_vencidos' : '');
+    const suf = this.filtroEstado === 'TODOS' ? '' : '_' + this.filtroEstado.toLowerCase();
     const buf = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
     FileSaver.saveAs(new Blob([buf]), `mis_requerimientos_compra${suf}.xlsx`);
   }

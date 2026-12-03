@@ -8,15 +8,6 @@
     No se pudo consultar SPRING; los datos pueden estar incompletos. Intente actualizar.
   </div>
 
-  <!-- RESUMEN: cada tarjeta filtra la tabla -->
-  <div class="kpis" *ngIf="!cargando && !error">
-    <button type="button" *ngFor="let k of tarjetas; trackBy: trackTarjeta" [class]="'kpi ' + k.cls"
-            [class.activa]="k.activa" [attr.aria-pressed]="k.activa" (click)="aplicarTarjeta(k)">
-      <span class="kpi-num">{{ k.total }}</span>
-      <span class="kpi-lbl">{{ k.lbl }}</span>
-    </button>
-  </div>
-
   <!-- FILTROS -->
   <div class="filters">
     <div class="fgroup fg-buscar"><label>Buscar</label>
@@ -40,20 +31,6 @@
         <option *ngFor="let a of ambitos" [value]="a.v">{{ a.lbl }}</option>
       </select>
     </div>
-    <div class="fgroup"><label>Creado desde</label>
-      <input type="date" [(ngModel)]="fechaDesde" (ngModelChange)="aplicarFiltros()" [max]="fechaHasta">
-    </div>
-    <div class="fgroup"><label>Creado hasta</label>
-      <input type="date" [(ngModel)]="fechaHasta" (ngModelChange)="aplicarFiltros()" [min]="fechaDesde">
-    </div>
-    <div class="fgroup"><label>Ordenar por</label>
-      <select [(ngModel)]="orden" (ngModelChange)="aplicarFiltros()">
-        <option *ngFor="let o of ordenes" [value]="o.v">{{ o.lbl }}</option>
-      </select>
-    </div>
-    <label class="chk">
-      <input type="checkbox" [(ngModel)]="soloVencidos" (ngModelChange)="aplicarFiltros()"> Solo vencidos
-    </label>
     <div class="spacer"></div>
     <button type="button" class="btn btn-sec" (click)="buscar()" [disabled]="cargando">
       <i class="bx bx-refresh"></i> Actualizar
@@ -61,7 +38,6 @@
     <button class="btn btn-excel" (click)="exportarExcel()" [disabled]="!dataFiltrada.length || exportando">
       <i class="bx bx-download"></i> {{ exportando ? 'Exportando…' : 'Exportar Excel' }}
     </button>
-    <div class="aviso" *ngIf="rangoInvalido">La fecha "desde" es posterior a la fecha "hasta".</div>
   </div>
 
   <!-- ESTADOS DE CARGA -->
@@ -105,7 +81,7 @@
         <tr class="req-row" [class.row-alerta]="r.alerta" (click)="toggleExpand(r.id)">
           <td><span class="reqnum">{{ reqnum(r) }}</span></td>
           <td><span [class.tipo-urg]="r.tipo === 'Urgente'">{{ r.tipo }}</span></td>
-          <td>{{ r.freg }}</td>
+          <td><div class="fc">{{ r.freg }}</div></td>
           <td>
             <ng-container *ngIf="r.vGerencia as g">
               <div [class]="'fc ' + g.cls">{{ g.f }}</div>
@@ -122,17 +98,7 @@
             <span class="badge" [ngClass]="estCls[estadoReq(r)]">{{ estLbl[estadoReq(r)].toUpperCase() }}</span>
           </td>
           <td>
-            <div class="avance">
-              <div class="avance-txt">
-                <span class="pct" [class.pos]="(r.pctAtencion ?? 0) > 0">{{ pctReq(r) }}</span>
-                <span class="avance-det" *ngIf="r.pctAtencion != null">
-                  · {{ r.linAtend ?? 0 }} de {{ r.totVig ?? 0 }} {{ r.totVig === 1 ? 'ítem' : 'ítems' }}
-                </span>
-              </div>
-              <div class="avance-barra" *ngIf="r.pctAtencion != null">
-                <span [style.width.%]="r.pctAtencion"></span>
-              </div>
-            </div>
+            <span class="pct" [class.pos]="(r.pctAtencion ?? 0) > 0">{{ pctReq(r) }}</span>
           </td>
           <td style="text-align:center">
             <button type="button" class="btn-exp" [class.open]="expanded.has(r.id)"
