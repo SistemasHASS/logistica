@@ -77,13 +77,11 @@ tbody tr.req-row.row-alerta:hover { background: #fceef1; }
 .pct { font-weight: 700; font-size: 13px; }
 .pct.pos { color: var(--atendido); }
 
-/* tamaño de letra único para toda la tabla (encabezados, celdas, fechas, badges y detalle) */
-:host ::ng-deep .card .p-datatable th,
-:host ::ng-deep .card .p-datatable td,
-:host ::ng-deep .card .p-datatable td *,
-:host ::ng-deep .card .p-datatable th * {
-  font-size: 12px !important;
-  line-height: 1.35 !important;
+/* tamaño de letra único para TODA la pestaña: el mismo del botón (configurable en Administración) */
+:host,
+:host ::ng-deep *:not(i):not(.bx) {
+  font-size: var(--typo-btns-size, 12px) !important;
+  line-height: 1.35;
 }
 
 /* botón expandir */

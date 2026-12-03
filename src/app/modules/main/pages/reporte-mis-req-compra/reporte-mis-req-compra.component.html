@@ -85,13 +85,11 @@
           <td>
             <ng-container *ngIf="r.vGerencia as g">
               <div [class]="'fc ' + g.cls">{{ g.f }}</div>
-              <div *ngIf="g.sub" [class]="'fsub ' + g.cls">{{ g.sub }}</div>
             </ng-container>
           </td>
           <td>
             <ng-container *ngIf="r.vAtencion as a">
               <div [class]="'fc ' + a.cls">{{ a.f }}</div>
-              <div *ngIf="a.sub" [class]="'fsub ' + a.cls">{{ a.sub }}</div>
             </ng-container>
           </td>
           <td>
