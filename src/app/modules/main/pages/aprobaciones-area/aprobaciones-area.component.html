@@ -94,7 +94,7 @@
             <i class="bx bx-list-ul me-1"></i> Todos los Requerimientos
           </button>
         </li>
-        <li class="nav-item" role="presentation" *ngIf="usuario?.idrol.includes('ADLOGIST') || usuario?.idrol.includes('TILOGIST') || usuario?.idrol.includes('APLOGIST') || usuario?.idrol.includes('JLOLOGIST') || usuario?.idrol.includes('LOLOGIST')">
+        <li class="nav-item" role="presentation" *ngIf="usuario?.idrol?.includes('ADLOGIST') || usuario?.idrol?.includes('TILOGIST') || usuario?.idrol?.includes('APLOGIST') || usuario?.idrol?.includes('JLOLOGIST') || usuario?.idrol?.includes('LOLOGIST')">
           <button class="nav-link" [class.active]="activeTabIndex === 4" (click)="activeTabIndex = 4; cargarRequerimientosAnulados()" type="button">
             <i class="bx bx-block me-1"></i> Anulados
             <span class="tab-badge ms-1">{{ requerimientosAnulados.length }}</span>
@@ -403,7 +403,7 @@
                   <span class="d-inline d-md-none">{{ req.idrequerimiento | numeroRequerimiento : req.RequisicionNumero : true }}</span>
                 </td>
                 <td>{{ req.nombreArea }}</td>
-                <td>{{ req.fechaRegistro | date: 'dd/MM/yyyy' }}</td>
+                <td>{{ (req.fechaRegistro || req.fecha) | date: 'dd/MM/yyyy' }}</td>
                 <!-- <td>{{ req.tipoRequerimiento }}</td> -->
                 <td>
                   {{ req.glosa || 'Sin descripción' }}
@@ -421,8 +421,8 @@
                   <span *ngIf="!esRequerimientoCompra(req)" class="text-muted">—</span>
                 </td> -->
                 <td>
-                  <p-tag [severity]="req.estado === 'APROBADO' ? 'success' : req.estado === 'RECHAZADO' ? 'danger' : 'warn'">
-                    {{ req.estado }}
+                  <p-tag [severity]="(req.estado || req.estados) === 'APROBADO' ? 'success' : (req.estado || req.estados) === 'RECHAZADO' ? 'danger' : 'warn'">
+                    {{ req.estadoDescripcion || req.estado || req.estados }}
                   </p-tag>
                 </td>
                 <td>
@@ -787,6 +787,34 @@
                 </th>
                 <th>
                   <div class="th-filtro">
+                    <span>Tipo Anulación</span>
+                    <p-columnFilter field="tipoAnulacion" matchMode="in" display="menu" filterOn="input"
+                                    [showOperator]="false" [showMatchModes]="false" [showAddButton]="false" [maxConstraints]="1">
+                      <ng-template pTemplate="filter" let-value let-filter="filterCallback">
+                        <p-multiSelect [ngModel]="value" (ngModelChange)="filter($event)"
+                                       [options]="tipoAnulacionOpciones" optionLabel="label" optionValue="value"
+                                       [filter]="false" [showToggleAll]="true" placeholder="Seleccionar"
+                                       styleClass="w-100" appendTo="body"></p-multiSelect>
+                      </ng-template>
+                    </p-columnFilter>
+                  </div>
+                </th>
+                <th>
+                  <div class="th-filtro">
+                    <span>Estado Actual</span>
+                    <p-columnFilter field="estado" matchMode="in" display="menu" filterOn="input"
+                                    [showOperator]="false" [showMatchModes]="false" [showAddButton]="false" [maxConstraints]="1">
+                      <ng-template pTemplate="filter" let-value let-filter="filterCallback">
+                        <p-multiSelect [ngModel]="value" (ngModelChange)="filter($event)"
+                                       [options]="estadoActualAnuladosOpciones" optionLabel="label" optionValue="value"
+                                       [filter]="false" [showToggleAll]="true" placeholder="Seleccionar"
+                                       styleClass="w-100" appendTo="body"></p-multiSelect>
+                      </ng-template>
+                    </p-columnFilter>
+                  </div>
+                </th>
+                <th>
+                  <div class="th-filtro">
                     <span>Fecha Anulación</span>
                     <p-columnFilter field="fechaAnulacion" matchMode="contains" display="menu" filterOn="input"
                                     [showOperator]="false" [showMatchModes]="false" [showAddButton]="false" [maxConstraints]="1">
@@ -847,6 +875,12 @@
                 <td>{{ req.glosa || 'Sin descripción' }}</td>
                 <td>
                   <p-tag [severity]="'warn'">{{ req.estadoAnterior }}</p-tag>
+                </td>
+                <td>
+                  <p-tag [severity]="req.tipoAnulacion === 'DEFINITIVA' ? 'danger' : 'warn'">{{ req.tipoAnulacion || '-' }}</p-tag>
+                </td>
+                <td>
+                  <p-tag [severity]="req.estado === 'ANULADO' ? 'danger' : 'info'">{{ req.estado || '-' }}</p-tag>
                 </td>
                 <td>{{ req.fechaAnulacion }}</td>
                 <td>{{ req.usuarioAnula }}</td>

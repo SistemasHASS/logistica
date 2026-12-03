@@ -248,6 +248,8 @@ export class AprobacionesAreaComponent implements OnInit {
   get tipoTodosOpciones() { return this.opcionesUnicas(this.todosRequerimientos, 'tipo'); }
   get tipoAnuladosOpciones() { return this.opcionesUnicas(this.requerimientosAnulados, 'tipoFiltro'); }
   get estadoAnteriorOpciones() { return this.opcionesUnicas(this.requerimientosAnulados, 'estadoAnterior'); }
+  get tipoAnulacionOpciones() { return this.opcionesUnicas(this.requerimientosAnulados, 'tipoAnulacion'); }
+  get estadoActualAnuladosOpciones() { return this.opcionesUnicas(this.requerimientosAnulados, 'estado'); }
 
   get estadoTodosOpciones(): { label: string; value: string }[] {
     return this.opcionesUnicas(this.todosRequerimientos, 'estadoFiltro')
@@ -302,6 +304,7 @@ export class AprobacionesAreaComponent implements OnInit {
       this.cargarDashboard();
       this.sincronizarTablasMaestras();
       this.cargarRequerimientosPendientes();
+      this.cargarMisRequerimientos();
       this.cargarRequerimientosAnulados();
     });
   }
@@ -774,19 +777,21 @@ export class AprobacionesAreaComponent implements OnInit {
     // En modoGerencia/modoNivel3 el tab "Aprobados" muestra lo que este
     // aprobador del nivel ya procesó, no la lista de jefe de área.
     if (this.modoGerencia || this.modoNivel3) {
+      const data = {
+        documentoidentidad: this.usuario.documentoidentidad,
+        ruc: this.usuario.ruc,
+      };
       try {
         const response: any = await lastValueFrom(
-          (this.modoNivel3
-            ? this.aprobacionesAreaService.obtenerRequerimientosAprobadosNivel3
-            : this.aprobacionesAreaService.obtenerRequerimientosAprobadosGerencia)({
-            documentoidentidad: this.usuario.documentoidentidad,
-            ruc: this.usuario.ruc,
-          })
+          this.modoNivel3
+            ? this.aprobacionesAreaService.obtenerRequerimientosAprobadosNivel3(data)
+            : this.aprobacionesAreaService.obtenerRequerimientosAprobadosGerencia(data)
         );
         this.misRequerimientos = this.enriquecerLista(
           Array.isArray(response) ? response : response?.resultado ?? []
         );
-      } catch {
+      } catch (error) {
+        console.error('❌ Error al cargar requerimientos procesados del nivel:', error);
         this.misRequerimientos = [];
       } finally {
         this.loadingMisRequerimientos = false;

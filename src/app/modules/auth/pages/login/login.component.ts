@@ -7,6 +7,8 @@ import { AlertService } from '@/app/shared/alertas/alerts.service';
 import { StockNotificationService } from '@/app/shared/services/stock-notification.service';
 import { APP_VERSION, APP_INFO } from 'src/environments/version';
 import { AdminBrandingService, BRANDING_DEFAULTS } from '@/app/modules/main/pages/administracion/services/admin-branding.service';
+import { AprobadorNivel2Service } from '@/app/modules/main/services/aprobador-nivel2.service';
+import { AprobadorNivel3Service } from '@/app/modules/main/services/aprobador-nivel3.service';
 
 @Component({
   selector: 'app-login',
@@ -38,7 +40,9 @@ export class LoginComponent {
     private alertService: AlertService,
     private authService: AuthService,
     private stockNotificationService: StockNotificationService,
-    private brandingService: AdminBrandingService
+    private brandingService: AdminBrandingService,
+    private aprobadorNivel2: AprobadorNivel2Service,
+    private aprobadorNivel3: AprobadorNivel3Service
   ) {
     this.loginForm = this.fb.group({
       usuario: ['', [Validators.required]],  // Campo requerido
@@ -64,9 +68,8 @@ export class LoginComponent {
       // Si es APLOGIST, cargar área antes de redirigir
       if (this.tieneRol(this.usuario.idrol, 'APLOGIST')) {
         await this.authService.cargarAreaUsuario();
-      } else {
-        this.login();
       }
+      this.login();
     }
   }
 
@@ -74,9 +77,11 @@ export class LoginComponent {
     const user = await this.dexieService.showUsuario();
     // if (!user) return;
     if (user) {
-      // ✅ No redirigir inmediatamente, esperar a cargarAreaUsuario
-      // this.redireccionarPorRol(user.idrol, user);
-      
+      // Aprobador N2/N3 por identidad: su pantalla por defecto es su bandeja
+      if (await this.redirigirBandejaAprobador()) {
+        return;
+      }
+
       // Si no es APLOGIST, redirigir normalmente
       if (!this.tieneRol(user.idrol, 'APLOGIST')) {
         this.redireccionarPorRol(user.idrol);
@@ -113,6 +118,30 @@ export class LoginComponent {
   /** true si idrol (posiblemente "A,B") contiene el rol exacto */
   private tieneRol(idrol: string | null | undefined, rol: string): boolean {
     return (idrol ?? '').split(',').map(r => r.trim()).includes(rol);
+  }
+
+  /**
+   * Redirige al aprobador por identidad a su bandeja: N2 (Gerencia) si es
+   * vigente o tiene pendientes delegados, luego N3 si es vigente — mismo
+   * criterio con que el menú muestra esos ítems. Invalida el caché para no
+   * heredar el estado de una sesión previa. Devuelve true si redirigió.
+   */
+  private async redirigirBandejaAprobador(): Promise<boolean> {
+    this.aprobadorNivel2.invalidar();
+    this.aprobadorNivel3.invalidar();
+    await Promise.all([
+      this.aprobadorNivel2.verificar(),
+      this.aprobadorNivel3.verificar(),
+    ]);
+    if (this.aprobadorNivel2.estado().esVigente || this.aprobadorNivel2.estado().tienePendientes) {
+      this.router.navigate(['/main/aprobaciones-gerencia']);
+      return true;
+    }
+    if (this.aprobadorNivel3.estado().esVigente) {
+      this.router.navigate(['/main/aprobaciones-nivel3']);
+      return true;
+    }
+    return false;
   }
 
   // 🔐 REDIRECCIÓN CENTRALIZADA POR ROL (soporta roles concatenados "A,B";
