@@ -209,17 +209,16 @@ export class ReporteMisReqCompraComponent implements OnInit {
     if (r.fEstimadaTxt)
       return r.diasVenc > 0
         ? { f: r.fEstimadaTxt, sub: 'Vencida', cls: 'neg' }
-        : { f: r.fEstimadaTxt, sub: 'Estimada', cls: 'info' };
+        // : { f: r.fEstimadaTxt, sub: 'Estimada', cls: 'info' };
+        : { f: r.fEstimadaTxt, sub: '', cls: 'info' };
     return { f: '—', sub: '', cls: 'muted' };
   }
 
   pctItem(d: any): number {
-    // pctLin del SP: piso por hito de etapa (0/25/50/75/100) + recibido
-    if (d.pctLin != null) return d.pctLin;
+    // % del ítem = recibido / solicitado (sin piso por hito de etapa)
     if (d.etapa === 'ATENDIDO') return 100;
-    const base = d.ped > 0 ? d.ped : d.cant;
-    if (!base || base <= 0) return 0;
-    return Math.min(100, Math.round(((d.rec ?? 0) / base) * 100));
+    if (!d.cant || d.cant <= 0) return 0;
+    return Math.min(100, Math.round(((d.rec ?? 0) / d.cant) * 100));
   }
 
   itemAlerta(r: any, d: any): boolean {
