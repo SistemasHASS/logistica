@@ -109,7 +109,8 @@ export class ReporteMisReqCompraComponent implements OnInit {
 
   estadoReq(r: any): string { return r.est || 'APROBADO'; }
 
-  reqnum(r: any): string { return r.spr || r.id || ''; }
+  // sin numero SPRING se muestran los ultimos 10 chars del idrequerimiento
+  reqnum(r: any): string { return r.spr || (r.id || '').slice(-10); }
 
   private enriquecerFila(r: any): any {
     // fecha estimada = aprobación final (fGer) + plazo según prioridad
