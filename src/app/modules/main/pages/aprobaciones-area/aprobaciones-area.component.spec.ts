@@ -12,7 +12,7 @@ describe('AprobacionesAreaComponent stock informativo', () => {
   beforeEach(() => {
     servicio = jasmine.createSpyObj('AprobacionesAreaService', ['consultarStockDetalle', 'obtenerRequerimientosPendientesAreaDetalle']);
     servicio.consultarStockDetalle.and.returnValue(of(respuesta()));
-    component = new AprobacionesAreaComponent(null!, servicio, null!, null!, null!, null!, null!, null!, null!, null!, null!, null!);
+    component = new AprobacionesAreaComponent(null!, servicio, null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, null!);
     component.usuario = { ruc: '20481121966', documentoidentidad: '12345678' };
     component.displayDetallePendientesModal = true;
     component.requerimientoDetallePendientes = {
