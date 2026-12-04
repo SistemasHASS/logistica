@@ -21,6 +21,13 @@
         <option *ngFor="let t of tipos" [value]="t.v">{{ t.lbl }}</option>
       </select>
     </div>
+    <!-- filtro Estado anterior (estados de atención logística) — reemplazado por el de aprobación
+    <div class="fgroup"><label>Estado</label>
+      <select [(ngModel)]="filtroEstado" (ngModelChange)="aplicarFiltros()">
+        <option *ngFor="let e of estadoOpciones" [value]="e.v">{{ e.lbl }}</option>
+      </select>
+    </div>
+    -->
     <div class="fgroup"><label>Estado</label>
       <select [(ngModel)]="filtroEstado" (ngModelChange)="aplicarFiltros()">
         <option *ngFor="let e of estadoOpciones" [value]="e.v">{{ e.lbl }}</option>
@@ -69,7 +76,7 @@
           <th>Requerimiento</th>
           <th>Prioridad</th>
           <th>Fecha creación</th>
-          <th>Fecha gerencia</th>
+          <th>Fecha aprobación</th>
           <th>Fecha atención</th>
           <th>Estado</th>
           <th>Porcentaje</th>

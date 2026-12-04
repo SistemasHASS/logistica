@@ -12,6 +12,7 @@ import moment from 'moment';
 import { firstValueFrom, timeout } from 'rxjs';
 import { MaestrasService } from '../../services/maestras.service';
 
+/* --- filtro anterior: estados de atención logística (comentado) ---
 const ESTADOS = ['PENDIENTE', 'APROBADO', 'EN_PROCESO', 'CON_OC', 'RECIBIDO', 'ATENDIDO', 'ANULADO'];
 const EST_LBL: Record<string, string> = {
   PENDIENTE: 'Pendiente', APROBADO: 'Aprobado', EN_PROCESO: 'En Proceso',
@@ -20,6 +21,19 @@ const EST_LBL: Record<string, string> = {
 const EST_CLS: Record<string, string> = {
   PENDIENTE: 'b-pend', APROBADO: 'b-ap', EN_PROCESO: 'b-ep',
   CON_OC: 'b-oc', RECIBIDO: 'b-rec', ATENDIDO: 'b-at', ANULADO: 'b-anul'
+};
+------------------------------------------------------------------ */
+// "Estado" del reporte = etapa del flujo de aprobación del requerimiento
+// (COMPRA: N1 jefatura -> N2 gerencia -> N3 administrativo).
+const ESTADOS = ['PENDIENTE', 'APROBADO_JEFATURA', 'APROBADO_GERENCIA', 'APROBADO_ADMINISTRATIVO'];
+const EST_LBL: Record<string, string> = {
+  PENDIENTE: 'Pendiente', APROBADO_JEFATURA: 'Aprobado jefatura',
+  APROBADO_GERENCIA: 'Aprobado gerencia', APROBADO_ADMINISTRATIVO: 'Aprobado administrativo',
+  ANULADO: 'Anulado'
+};
+const EST_CLS: Record<string, string> = {
+  PENDIENTE: 'b-pend', APROBADO_JEFATURA: 'b-apj',
+  APROBADO_GERENCIA: 'b-apg', APROBADO_ADMINISTRATIVO: 'b-apa', ANULADO: 'b-anul'
 };
 const TIPOS = [{ v: 'TODOS', lbl: 'Todos' }, { v: 'Urgente', lbl: 'Urgente' }, { v: 'Regular', lbl: 'Regular' }];
 
@@ -107,7 +121,26 @@ export class ReporteMisReqCompraComponent implements OnInit {
 
   /* ===================== derivados ===================== */
 
-  estadoReq(r: any): string { return r.est || 'APROBADO'; }
+  // estadoReq anterior (estado de atención, estFinal del SP):
+  // estadoReq(r: any): string { return r.est || 'APROBADO'; }
+
+  /**
+   * Etapa del flujo de aprobación del requerimiento:
+   *  PENDIENTE               : sin aprobación aún (espera N1 jefatura)
+   *  APROBADO_JEFATURA       : pasó N1 (jefatura), espera N2
+   *  APROBADO_GERENCIA       : pasó N2 (gerencia), espera N3 — o cerró en N2
+   *  APROBADO_ADMINISTRATIVO : cerró en N3 (administrativo)
+   *  ANULADO                 : anulado/rechazado/devuelto
+   * En flujos cerrados el nivel que aprobó = nivAp (log) o nivelReq (config).
+   */
+  estadoReq(r: any): string {
+    if (r.est === 'ANULADO') return 'ANULADO';
+    if (r.estadosReq === 'APROBACION1') return 'APROBADO_JEFATURA';
+    if (r.estadosReq === 'APROBACION2') return 'APROBADO_GERENCIA';
+    if (r.est === 'PENDIENTE') return 'PENDIENTE';
+    const niv = r.nivAp ?? r.nivelReq ?? 1;
+    return niv >= 3 ? 'APROBADO_ADMINISTRATIVO' : niv === 2 ? 'APROBADO_GERENCIA' : 'APROBADO_JEFATURA';
+  }
 
   // sin numero SPRING se muestran los ultimos 10 chars del idrequerimiento
   reqnum(r: any): string { return r.spr || (r.id || '').slice(-10); }
@@ -131,19 +164,13 @@ export class ReporteMisReqCompraComponent implements OnInit {
     }
     r.fAtencDate = r.fAtenc ? moment(r.fAtenc, 'DD/MM/YYYY').toDate() : null;
     r.diasVenc = r.fEstimada ? Math.max(0, moment().startOf('day').diff(moment(r.fEstimada).startOf('day'), 'days')) : 0;
-    r.alerta = this.estadoReq(r) === 'ANULADO' || (r.diasVenc > 0 && !['ATENDIDO'].includes(this.estadoReq(r)));
+    r.alerta = this.estadoReq(r) === 'ANULADO' || (r.diasVenc > 0 && r.est !== 'ATENDIDO');
     r.vGerencia = this.gerencia(r);
     r.vAtencion = this.atencion(r);
     return r;
   }
 
-  /**
-   * Celda "Fecha gerencia": fecha de aprobación del nivel final del flujo
-   * configurado (N2 = DOS_NIVELES, N3 = TRES_NIVELES, N1 = UN_NIVEL).
-   * Mientras el req sigue en flujo muestra el nivel pendiente.
-   * fGer lo calcula el SP; si el backend es antiguo se cae a fap cuando
-   * el req ya está APROBADO.
-   */
+  /* --- versión anterior con sub-etiquetas ("Pendiente N2", "Estimada", etc.)
   gerencia(r: any): CeldaFecha {
     if (this.estadoReq(r) === 'ANULADO')
       return { f: r.fap || '—', sub: r.estadosReq === 'DEVUELTO' ? 'Devuelto' : 'Rechazado', cls: 'neg' };
@@ -158,8 +185,22 @@ export class ReporteMisReqCompraComponent implements OnInit {
       return { f: '—', sub: 'Pendiente N2', cls: 'muted' };
     return { f: '—', sub: 'Pendiente', cls: 'muted' };
   }
+  ------------------------------------------------------------------------ */
 
-  /** Celda "Fecha atención": real si atendió, estimada (creación+plazo) si no. */
+  /**
+   * Celda "Fecha aprobación": fecha del nivel FINAL del flujo (fGer del SP;
+   * fallback fap cuando el req ya está APROBADO). Solo la fecha o '—':
+   * mientras el flujo siga abierto no hay fecha de aprobación final.
+   * En ANULADO se muestra la fecha del rechazo (fap).
+   */
+  gerencia(r: any): CeldaFecha {
+    if (this.estadoReq(r) === 'ANULADO')
+      return { f: r.fap || '—', sub: '', cls: 'neg' };
+    const f = r.fGer ?? (r.estadosReq === 'APROBADO' ? r.fap : null);
+    return { f: f || '—', sub: '', cls: f ? '' : 'muted' };
+  }
+
+  /* --- versión anterior con sub-etiquetas
   atencion(r: any): CeldaFecha {
     const est = this.estadoReq(r);
     if (est === 'ANULADO') return { f: '—', sub: 'No se atenderá', cls: 'muted' };
@@ -171,12 +212,10 @@ export class ReporteMisReqCompraComponent implements OnInit {
         ? { f: r.fAtenc, sub: 'Atendido a tiempo', cls: 'ok' }
         : { f: r.fAtenc || '—', sub: 'Atendido con retraso', cls: 'warn' };
     }
-    // urgente con OC ya aprobada → mostrar hito de OC en vez de estimada
     if (esUrgente) {
       const oc = (r.ocs || []).find((o: any) => o.faprob);
       if (oc) return { f: '—', sub: `Urgente · OC aprobada ${oc.faprob}`, cls: 'warn' };
     }
-    // aún en flujo de aprobación → no hay fecha compromiso
     if (est === 'PENDIENTE') {
       const nivel = r.estadosReq === 'APROBACION2' ? 'N3'
                   : r.estadosReq === 'APROBACION1' ? 'N2' : 'N1';
@@ -187,6 +226,20 @@ export class ReporteMisReqCompraComponent implements OnInit {
         ? { f: r.fEstimadaTxt, sub: `Vencida ${r.diasVenc} d`, cls: 'neg' }
         : { f: r.fEstimadaTxt, sub: 'Estimada · en plazo', cls: 'info' };
     }
+    return { f: '—', sub: '', cls: 'muted' };
+  }
+  ------------------------------------------------------------------------ */
+
+  /**
+   * Celda "Fecha atención": real (fAtenc) si el req ya fue atendido; si no,
+   * la estimada = fecha aprobación final (fGer) + plazo por prioridad
+   * (calculada en enriquecerFila). '—' si aún no existe (en aprobación o
+   * anulado). El conteo parte de la aprobación, no de la creación.
+   */
+  atencion(r: any): CeldaFecha {
+    if (this.estadoReq(r) === 'ANULADO') return { f: '—', sub: '', cls: 'muted' };
+    if (r.est === 'ATENDIDO' && r.fAtenc) return { f: r.fAtenc, sub: '', cls: 'ok' };
+    if (r.fEstimadaTxt) return { f: r.fEstimadaTxt, sub: '', cls: r.diasVenc > 0 ? 'neg' : 'info' };
     return { f: '—', sub: '', cls: 'muted' };
   }
 
@@ -202,6 +255,7 @@ export class ReporteMisReqCompraComponent implements OnInit {
       : { lbl: 'Pendiente', cls: r.diasVenc > 0 ? 'neg' : 'warn' };
   }
 
+  /* --- versión anterior con sub-etiquetas
   fechaItem(r: any, d: any): CeldaFecha {
     if (d.fing) return { f: d.fing, sub: '', cls: 'ok' };
     if (this.estadoReq(r) === 'ANULADO') return { f: '—', sub: '', cls: 'muted' };
@@ -209,9 +263,16 @@ export class ReporteMisReqCompraComponent implements OnInit {
     if (r.fEstimadaTxt)
       return r.diasVenc > 0
         ? { f: r.fEstimadaTxt, sub: 'Vencida', cls: 'neg' }
-        // : { f: r.fEstimadaTxt, sub: 'Estimada', cls: 'info' };
         : { f: r.fEstimadaTxt, sub: '', cls: 'info' };
     return { f: '—', sub: '', cls: 'muted' };
+  }
+  ------------------------------------------------------------------------ */
+
+  /** Fecha del ítem: ingreso real (fing) o la misma regla de atención del req. */
+  fechaItem(r: any, d: any): CeldaFecha {
+    if (d.fing) return { f: d.fing, sub: '', cls: 'ok' };
+    const a = this.atencion(r);
+    return { f: a.f, sub: '', cls: a.f === '—' ? 'muted' : a.cls };
   }
 
   pctItem(d: any): number {
@@ -342,9 +403,8 @@ export class ReporteMisReqCompraComponent implements OnInit {
     const headFill = { fgColor: { rgb: '1F3864' } };
     const headFont = { color: { rgb: 'FFFFFF' }, bold: true, sz: 10 };
     const estFill: Record<string, any> = {
-      PENDIENTE: { fgColor: { rgb: 'E2E8F0' } }, APROBADO: { fgColor: { rgb: 'DBEAFE' } },
-      EN_PROCESO: { fgColor: { rgb: 'FEF3C7' } }, CON_OC: { fgColor: { rgb: 'CCFBF1' } },
-      RECIBIDO: { fgColor: { rgb: 'FEF9C3' } }, ATENDIDO: { fgColor: { rgb: 'DCFCE7' } },
+      PENDIENTE: { fgColor: { rgb: 'E2E8F0' } }, APROBADO_JEFATURA: { fgColor: { rgb: 'DBEAFE' } },
+      APROBADO_GERENCIA: { fgColor: { rgb: 'CCFBF1' } }, APROBADO_ADMINISTRATIVO: { fgColor: { rgb: 'DCFCE7' } },
       ANULADO: { fgColor: { rgb: 'FEE2E2' } }
     };
 
@@ -353,7 +413,7 @@ export class ReporteMisReqCompraComponent implements OnInit {
     // ---- hoja 1: resumen por requerimiento ----
     const res: any[][] = [[
       'Requerimiento', 'N° Req SPRING', 'Solicitante', 'Prioridad', 'F. Creación',
-      'F. Gerencia', 'Nota gerencia', 'F. Atención', 'Nota atención', 'Estado',
+      'F. Aprobación', 'F. Atención', 'Estado',
       '% Atención', 'Ítems completos', 'Ítems vigentes', 'Fundo', 'Área', 'Glosa'
     ]];
     rows.forEach(r => {
@@ -361,14 +421,14 @@ export class ReporteMisReqCompraComponent implements OnInit {
       const at = this.atencion(r);
       res.push([
         this.reqnum(r), r.spr || '', r.sol || '', r.tipo || '', this.celdaFecha(r.freg),
-        this.celdaFecha(ger.f), ger.sub, this.celdaFecha(at.f), at.sub,
+        this.celdaFecha(ger.f), this.celdaFecha(at.f),
         EST_LBL[this.estadoReq(r)], r.pctAtencion == null ? '' : r.pctAtencion / 100,
         r.linAtend ?? 0, r.totVig ?? 0, this.nombreFundo(r.fundo), r.area || '', r.glosa || ''
       ]);
     });
     const wsRes = XLSX.utils.aoa_to_sheet(res);
     wsRes['!cols'] = [{ wch: 16 }, { wch: 14 }, { wch: 30 }, { wch: 9 }, { wch: 12 },
-      { wch: 12 }, { wch: 14 }, { wch: 12 }, { wch: 32 }, { wch: 11 },
+      { wch: 12 }, { wch: 12 }, { wch: 11 },
       { wch: 10 }, { wch: 15 }, { wch: 13 }, { wch: 20 }, { wch: 16 }, { wch: 40 }];
     wsRes['!autofilter'] = { ref: wsRes['!ref']! };
     const colEstado = res[0].indexOf('Estado');
@@ -390,14 +450,14 @@ export class ReporteMisReqCompraComponent implements OnInit {
     // ---- hoja 2: detalle por ítem ----
     const det: any[][] = [[
       'Requerimiento', 'Solicitante', 'Ítem', 'Descripción', 'UM', 'Solicitado', 'Recibido',
-      'F. Atención', 'Nota atención', '% Ítem', 'Estado Ítem', 'N° OC', 'Proveedor', 'N° NI', 'Guía'
+      'F. Atención', '% Ítem', 'Estado Ítem', 'N° OC', 'Proveedor', 'N° NI', 'Guía'
     ]];
     rows.forEach(r => {
       (r.det || []).forEach((d: any) => {
         const fi = this.fechaItem(r, d);
         det.push([
           this.reqnum(r), r.sol || '', d.cod, d.desc, d.um || '', d.cant ?? '', d.rec ?? '',
-          this.celdaFecha(fi.f), fi.sub,
+          this.celdaFecha(fi.f),
           this.pctItem(d) / 100, this.estadoItem(r, d).lbl,
           d.oc || '', d.prov || '', d.ni || '', d.guia || ''
         ]);
@@ -405,7 +465,7 @@ export class ReporteMisReqCompraComponent implements OnInit {
     });
     const wsDet = XLSX.utils.aoa_to_sheet(det);
     wsDet['!cols'] = [{ wch: 16 }, { wch: 30 }, { wch: 12 }, { wch: 36 }, { wch: 7 },
-      { wch: 10 }, { wch: 9 }, { wch: 12 }, { wch: 14 }, { wch: 8 }, { wch: 14 },
+      { wch: 10 }, { wch: 9 }, { wch: 12 }, { wch: 8 }, { wch: 14 },
       { wch: 16 }, { wch: 26 }, { wch: 12 }, { wch: 14 }];
     wsDet['!autofilter'] = { ref: wsDet['!ref']! };
     const colPctItem = det[0].indexOf('% Ítem');
