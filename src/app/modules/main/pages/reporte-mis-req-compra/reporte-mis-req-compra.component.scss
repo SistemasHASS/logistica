@@ -66,11 +66,16 @@ tbody tr.req-row.row-alerta:hover { background: #fceef1; }
 /* badges de estado */
 .badge { display: inline-block; border-radius: 6px; padding: 2px 8px; font-size: 11px; font-weight: 700; white-space: nowrap; }
 .b-pend { background: var(--pendiente-bg); color: var(--pendiente); }
+/* --- badges anteriores (estados de atención), ya no se usan ---
 .b-ap { background: var(--aprobado-bg); color: var(--aprobado); }
 .b-ep { background: var(--proceso-bg); color: var(--proceso); }
 .b-oc { background: var(--conoc-bg); color: var(--conoc); }
 .b-rec { background: var(--recibido-bg); color: var(--recibido); }
 .b-at { background: var(--atendido-bg); color: var(--atendido); }
+--------------------------------------------------------------- */
+.b-apj { background: var(--aprobado-bg); color: var(--aprobado); }
+.b-apg { background: var(--conoc-bg); color: var(--conoc); }
+.b-apa { background: var(--atendido-bg); color: var(--atendido); }
 .b-anul { background: var(--rechazo-bg); color: var(--rechazo); }
 
 /* porcentaje */
