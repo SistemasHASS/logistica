@@ -4,3 +4,6 @@
 #   git config merge.ours.driver true
 #   git config merge.ff false   <- evita fast-forward, que saltaría el driver merge=ours
 src/environments/** merge=ours
+
+# Hooks de git deben conservar EOL=LF para que sh los ejecute en Windows
+scripts/hooks/* text eol=lf
