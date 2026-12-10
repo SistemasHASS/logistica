@@ -185,10 +185,10 @@ export class LayoutComponent {
     // Cargar notificaciones al iniciar
     await this.cargarNotificaciones();
 
-    // Actualizar cada 30 segundos
+    // Actualizar cada 60 segundos
     setInterval(async () => {
       await this.cargarNotificaciones();
-    }, 30000);
+    }, 60000);
 
     // Forzar recarga fresca para el rol actual (evita usar caché de sesión anterior)
     this.layoutConfig.invalidar();

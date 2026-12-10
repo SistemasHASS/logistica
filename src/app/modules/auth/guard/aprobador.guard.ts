@@ -13,9 +13,20 @@ export class AprobadorGuard implements CanActivate {
 
   async canActivate(): Promise<boolean> {
     if (await this.auth.isAprobador()) return true;
+    if (await this.esJefeArea()) return true;
     if (await this.tienePermisoAmbito()) return true;
     this.router.navigate(['/main/aprobaciones']);
     return false;
+  }
+
+  /**
+   * Permite el acceso a jefes de área por identidad (flag esJefeArea cargado
+   * al login desde LOGISTICA_UsuariosPorArea), aunque su rol no sea APLOGIST
+   * — ej. un ALLOGIST que además es jefe de área.
+   */
+  private async esJefeArea(): Promise<boolean> {
+    const user = await this.auth.getUser();
+    return !!user?.esJefeArea;
   }
 
   /**

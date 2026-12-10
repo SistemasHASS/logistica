@@ -4,6 +4,7 @@ import { lastValueFrom } from 'rxjs';
 import { environment } from 'src/environments/environment';
 import { AprobadorNivel2Service } from './aprobador-nivel2.service';
 import { AprobadorNivel3Service } from './aprobador-nivel3.service';
+import { JefeAreaService } from './jefe-area.service';
 import { ReporteMenuService } from './reporte-menu.service';
 
 export type MenuType = 'accordion' | 'nav' | 'list' | 'default';
@@ -162,7 +163,7 @@ const MODULOS_POR_ROL: Record<string, string[]> = {
  * conItemsNivelesSuperiores(). Evita que un rol sin mapeo en
  * MODULOS_POR_ROL vea las bandejas de niveles superiores.
  */
-const ITEMS_SOLO_POR_IDENTIDAD = new Set(['aprobaciones-gerencia', 'aprobaciones-nivel3']);
+const ITEMS_SOLO_POR_IDENTIDAD = new Set(['aprobaciones-gerencia', 'aprobaciones-nivel3', 'aprobaciones-area']);
 
 function sinItemsNivelesSuperiores(menu: AccordionGroupConfig[]): AccordionGroupConfig[] {
   return menu
@@ -199,6 +200,7 @@ export class LayoutConfigService {
   private readonly http = inject(HttpClient);
   private readonly aprobadorNivel2 = inject(AprobadorNivel2Service);
   private readonly aprobadorNivel3 = inject(AprobadorNivel3Service);
+  private readonly jefeArea = inject(JefeAreaService);
   private readonly reporteMenu = inject(ReporteMenuService);
   private readonly baseUrl = environment.baseUrl;
 
@@ -493,10 +495,27 @@ export class LayoutConfigService {
   /**
    * Inyecta los ítems de niveles superiores (Gerencia N2 y Nivel 3) cuando el
    * usuario pertenece a esas cadenas por DNI, aunque su rol no tenga el módulo.
+   * También inyecta "Aprobaciones por Área" cuando el usuario es jefe de área
+   * por identidad (ej. ALLOGIST con esJefeArea=1) aunque su rol no la incluya.
    * No muta el menú original (puede venir de los signals en memoria).
    */
   private conItemsNivelesSuperiores(menu: AccordionGroupConfig[]): AccordionGroupConfig[] {
-    return this.conItemNivel3(this.conItemGerencia(menu));
+    return this.conItemNivel3(this.conItemGerencia(this.conItemJefeArea(menu)));
+  }
+
+  /**
+   * Inyecta el item "Aprobaciones por Área" cuando el usuario es jefe de área
+   * por identidad (esJefeArea en Dexie), p.ej. un ALLOGIST que debe
+   * auto-aprobar sus requerimientos de CONSUMO.
+   */
+  private conItemJefeArea(menu: AccordionGroupConfig[]): AccordionGroupConfig[] {
+    const e = this.jefeArea.estado();
+    if (!e.verificado) {
+      void this.jefeArea.verificar();
+      return menu;
+    }
+    if (!e.esJefeArea) return menu;
+    return this.inyectarItemAprobaciones(menu, 'aprobaciones-area');
   }
 
   /**
@@ -617,6 +636,7 @@ export class LayoutConfigService {
     this.cargando = false;
     this.aprobadorNivel2.invalidar();
     this.aprobadorNivel3.invalidar();
+    this.jefeArea.invalidar();
     this.reporteMenu.invalidar();
     this.accordionRoles.set(new Set());
     this.accordionMenus.set(new Map());

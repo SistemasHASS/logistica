@@ -288,8 +288,7 @@ export class AprobacionesAreaComponent implements OnInit {
         !this.modoGerencia &&
         !this.modoNivel3 &&
         !esRolGlobal &&
-        (!this.usuario.idarea ||
-        (this.usuario.esJefeArea !== 1 && this.usuario.esJefeArea !== true))
+        (!this.usuario.idarea || !this.usuario.esJefeArea)
       ) {
         Swal.fire({
           icon: 'warning',
@@ -3056,7 +3055,8 @@ export class AprobacionesAreaComponent implements OnInit {
       .toString()
       .toUpperCase();
     const pendiente = !estados || ['PENDIENTE', 'EN APROBACION'].includes(estados);
-    return this.usuario?.idrol?.includes('APLOGIST') === true && pendiente;
+    const esJefe = this.usuario?.esJefeArea === 1 || this.usuario?.esJefeArea === true;
+    return (this.usuario?.idrol?.includes('APLOGIST') === true || esJefe) && pendiente;
   }
 
   // Captura la cantidad original y crea el buffer de edición (cantidadEdit)
@@ -3180,10 +3180,12 @@ export class AprobacionesAreaComponent implements OnInit {
     if (this.aprobandoDetallesPendientes) return;
     if (!this.requerimientoDetallePendientes || !this.usuario) return;
 
-    // Prevenir auto-aprobación (salvo roles globales)
+    // Prevenir auto-aprobación (salvo roles globales o paso marcado esAutoaprobacion por excepción configurada)
+    const esAmbitoDetalle = (this.requerimientoDetallePendientes as any).flujoAmbito === true;
+    const esAutoaprobacionDet = this.requerimientoDetallePendientes.esAutoaprobacion === true || this.requerimientoDetallePendientes.esAutoaprobacion === 1;
     const rolesGlobalesAprob2 = ['ADLOGIST', 'JLOLOGIST', 'JEMLOGIST', 'FINANZAS', 'GERENTE', 'TILOGIST'];
     const esRolGlobalAprob2 = rolesGlobalesAprob2.some(r => this.usuario.idrol?.includes(r));
-    if (!esRolGlobalAprob2 && this.requerimientoDetallePendientes.dniregistra === this.usuario.documentoidentidad) {
+    if (!esAutoaprobacionDet && (esAmbitoDetalle || !esRolGlobalAprob2) && this.requerimientoDetallePendientes.dniregistra === this.usuario.documentoidentidad) {
       Swal.fire('No permitido', 'No puede aprobar su propio requerimiento', 'warning');
       return;
     }
@@ -3214,8 +3216,18 @@ export class AprobacionesAreaComponent implements OnInit {
         documentoidentidad: this.usuario.documentoidentidad,
         accion: 'APROBADO' as const,
         comentarios,
+        ruc: this.usuario.ruc,
       };
-      const response = await this.aprobarPorNivel(requestAprobacion).toPromise();
+      const response = esAmbitoDetalle
+        ? await this.aprobacionesAmbitosService.decidir({
+            ruc: this.usuario.ruc,
+            idRuta: (this.requerimientoDetallePendientes as any).idRuta,
+            nivel: (this.requerimientoDetallePendientes as any).nivelAmbito,
+            documentoidentidad: this.usuario.documentoidentidad,
+            accion: 'APROBADO',
+            motivo: comentarios,
+          }).toPromise()
+        : await this.aprobarPorNivel(requestAprobacion).toPromise();
       if (response) {
         const item = Array.isArray(response) ? response[0] : response;
         console.log('📤 Respuesta aprobación detalles:', item);
