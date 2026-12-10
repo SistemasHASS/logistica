@@ -11,5 +11,9 @@ changed=$(git diff --name-only ORIG_HEAD HEAD -- "$PROTECTED" 2>/dev/null)
 [ -z "$changed" ] && exit 0
 
 git checkout ORIG_HEAD -- "$PROTECTED" 2>/dev/null || exit 0
+# git commit -- <paths> esta prohibido mientras MERGE_HEAD exista; en post-merge
+# el archivo queda residual aunque el merge ya termino.
+GIT_DIR=$(git rev-parse --git-dir)
+rm -f "$GIT_DIR/MERGE_HEAD" "$GIT_DIR/MERGE_MSG" "$GIT_DIR/MERGE_MODE" 2>/dev/null
 git commit -q -m "chore: restaurar environments de la rama tras merge" -- "$PROTECTED" || exit 0
 echo "post-merge: src/environments restaurado desde la rama local (ORIG_HEAD)"
