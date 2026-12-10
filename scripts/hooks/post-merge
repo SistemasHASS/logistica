@@ -1,19 +1,19 @@
 #!/bin/sh
-# Restaura los archivos protegidos por rama (src/environments/**) tras cualquier
-# merge — incluidos fast-forward y merges limpios, donde merge=ours NO aplica.
+# Restaura los archivos protegidos por rama tras cualquier merge — incluidos
+# fast-forward y merges limpios, donde merge=ours NO aplica.
 # ORIG_HEAD = HEAD de nuestra rama antes del merge.
 # $1 = 1 si el merge es --squash (no aplica, no hay commit todavia).
 [ "$1" = "1" ] && exit 0
 git rev-parse --verify ORIG_HEAD >/dev/null 2>&1 || exit 0
 
-PROTECTED="src/environments"
-changed=$(git diff --name-only ORIG_HEAD HEAD -- "$PROTECTED" 2>/dev/null)
+PROTECTED="src/environments package.json package-lock.json src/assets/version.json"
+changed=$(git diff --name-only ORIG_HEAD HEAD -- $PROTECTED 2>/dev/null)
 [ -z "$changed" ] && exit 0
 
-git checkout ORIG_HEAD -- "$PROTECTED" 2>/dev/null || exit 0
+git checkout ORIG_HEAD -- $PROTECTED 2>/dev/null || exit 0
 # git commit -- <paths> esta prohibido mientras MERGE_HEAD exista; en post-merge
 # el archivo queda residual aunque el merge ya termino.
 GIT_DIR=$(git rev-parse --git-dir)
 rm -f "$GIT_DIR/MERGE_HEAD" "$GIT_DIR/MERGE_MSG" "$GIT_DIR/MERGE_MODE" 2>/dev/null
-git commit -q -m "chore: restaurar environments de la rama tras merge" -- "$PROTECTED" || exit 0
-echo "post-merge: src/environments restaurado desde la rama local (ORIG_HEAD)"
+git commit -q -m "chore: restaurar archivos protegidos de la rama tras merge" -- $PROTECTED || exit 0
+echo "post-merge: archivos protegidos restaurados desde la rama local (ORIG_HEAD)"
