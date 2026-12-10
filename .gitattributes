@@ -2,3 +2,7 @@
 # El driver merge=ours conserva siempre la versión de la rama actual en merges.
 # Requiere (una vez por clon): git config merge.ours.driver true
 src/environments/** merge=ours
+src/environments/environment.ts merge=ours
+src/environments/environment.dev.ts merge=ours
+src/environments/environment.prod.ts merge=ours
+src/environments/environment.prod-api.ts merge=ours
