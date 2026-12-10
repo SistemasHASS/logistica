@@ -2,8 +2,7 @@ export const environment = {
   production: true,
   // Ambiente de despliegue que este build representa en AppDeployments.
   deployEnvironment: 'production', // 'development' | 'qas' | 'production'
-  // appVersion: '8.0.3', // se reemplaza automáticamente
-  appVersion: '8.0.3',
+  // appVersion: '8.0.7', // se reemplaza automáticamente  appVersion: '8.0.7',
 
   updateMode: 'AUTO',      // 'AUTO' | 'MANUAL' | 'DISABLED'
   showUpdateModal: true,   // true | false
