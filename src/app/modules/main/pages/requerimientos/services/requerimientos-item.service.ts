@@ -803,11 +803,19 @@ export class RequerimientosItemService {
               descripcion: req.glosa, usuarioSolicitud: this.maestras.usuario.documentoidentidad,
               glosa: req.glosa, monto: 0,
             }).toPromise();
-            await this.aprobacionesAreaService.asignarAprobadoresRequerimiento({
+            const respAsig: any = await this.aprobacionesAreaService.asignarAprobadoresRequerimiento({
               ruc: req.ruc, idrequerimiento: req.idrequerimiento,
               idarea: Number(req.idarea), tipoRequerimiento: tipoAprobacion,
               usuarioSolicitud: this.maestras.usuario.documentoidentidad,
             }).toPromise();
+            // Si el backend auto-aprobó al registrar (jefe de área = solicitante),
+            // el SP devuelve estadoFinal para reflejarlo de inmediato
+            const estadoFinalLeg: string | undefined = (Array.isArray(respAsig) ? respAsig[0] : respAsig)?.estadoFinal;
+            if (estadoFinalLeg && estadoFinalLeg !== req.estados) {
+              req.estados = estadoFinalLeg;
+              await this.dexieService.requerimientos.where('idrequerimiento').equals(req.idrequerimiento)
+                .modify((r: any) => { r.estados = estadoFinalLeg; });
+            }
           }
         }
       } catch { }

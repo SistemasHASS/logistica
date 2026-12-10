@@ -2228,9 +2228,9 @@ export class RequerimientosComponent implements OnInit, OnDestroy {
     }
     if (index < 0 || index >= this.itemSvc.requerimientos.length) return;
     const req = this.itemSvc.requerimientos[index];
-    // ALLOGIST solo puede editar requerimientos de COMPRA
-    if (this.esAlmacen && req?.itemtipo !== 'COMPRA') {
-      await this.alertService.showAlert('Acceso denegado', 'Solo puede editar requerimientos de tipo COMPRA.', 'warning');
+    // ALLOGIST solo puede editar requerimientos de COMPRA o CONSUMO
+    if (this.esAlmacen && !['COMPRA', 'CONSUMO'].includes(req?.itemtipo)) {
+      await this.alertService.showAlert('Acceso denegado', 'Solo puede editar requerimientos de tipo COMPRA o CONSUMO.', 'warning');
       return;
     }
     this.itemSvc.editar(index);
@@ -2269,9 +2269,9 @@ export class RequerimientosComponent implements OnInit, OnDestroy {
 
   async copiarRequerimiento(index: number) {
     const reqOriginal: any = this.requerimientos[index];
-    // ALLOGIST solo puede copiar requerimientos de COMPRA
-    if (this.esAlmacen && reqOriginal?.itemtipo !== 'COMPRA') {
-      await this.alertService.showAlert('Acceso denegado', 'Solo puede copiar requerimientos de tipo COMPRA.', 'warning');
+    // ALLOGIST solo puede copiar requerimientos de COMPRA o CONSUMO
+    if (this.esAlmacen && !['COMPRA', 'CONSUMO'].includes(reqOriginal?.itemtipo)) {
+      await this.alertService.showAlert('Acceso denegado', 'Solo puede copiar requerimientos de tipo COMPRA o CONSUMO.', 'warning');
       return;
     }
     const nuevoId = `REQ-${Date.now()}-${Math.random().toString(36).substring(2, 9)}`;

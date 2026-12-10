@@ -9,6 +9,7 @@ import { APP_VERSION, APP_INFO } from 'src/environments/version';
 import { AdminBrandingService, BRANDING_DEFAULTS } from '@/app/modules/main/pages/administracion/services/admin-branding.service';
 import { AprobadorNivel2Service } from '@/app/modules/main/services/aprobador-nivel2.service';
 import { AprobadorNivel3Service } from '@/app/modules/main/services/aprobador-nivel3.service';
+import { JefeAreaService } from '@/app/modules/main/services/jefe-area.service';
 
 @Component({
   selector: 'app-login',
@@ -42,7 +43,8 @@ export class LoginComponent {
     private stockNotificationService: StockNotificationService,
     private brandingService: AdminBrandingService,
     private aprobadorNivel2: AprobadorNivel2Service,
-    private aprobadorNivel3: AprobadorNivel3Service
+    private aprobadorNivel3: AprobadorNivel3Service,
+    private jefeArea: JefeAreaService
   ) {
     this.loginForm = this.fb.group({
       usuario: ['', [Validators.required]],  // Campo requerido
@@ -65,8 +67,9 @@ export class LoginComponent {
       // Recargar notificaciones para el usuario existente
       await this.stockNotificationService.recargarUsuario();
       
-      // Si es APLOGIST, cargar área antes de redirigir
-      if (this.tieneRol(this.usuario.idrol, 'APLOGIST')) {
+      // Si es APLOGIST, ALLOGIST o jefe de área por identidad (ej. ALLOGIST
+      // con esJefeArea), refrescar el área antes de redirigir
+      if (this.tieneRol(this.usuario.idrol, 'APLOGIST') || this.tieneRol(this.usuario.idrol, 'ALLOGIST') || !!this.usuario.esJefeArea) {
         await this.authService.cargarAreaUsuario();
       }
       this.login();
@@ -129,9 +132,11 @@ export class LoginComponent {
   private async redirigirBandejaAprobador(): Promise<boolean> {
     this.aprobadorNivel2.invalidar();
     this.aprobadorNivel3.invalidar();
+    this.jefeArea.invalidar();
     await Promise.all([
       this.aprobadorNivel2.verificar(),
       this.aprobadorNivel3.verificar(),
+      this.jefeArea.verificar(),
     ]);
     if (this.aprobadorNivel2.estado().esVigente || this.aprobadorNivel2.estado().tienePendientes) {
       this.router.navigate(['/main/aprobaciones-gerencia']);

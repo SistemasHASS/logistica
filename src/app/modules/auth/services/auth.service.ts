@@ -5,6 +5,7 @@ import { environment } from '@/environments/environment';
 import { lastValueFrom } from 'rxjs';
 import { DexieService } from '@/app/shared/dixiedb/dexie-db.service';
 import { AprobacionesAreaService } from '@/app/modules/main/services/aprobaciones-area.service';
+import { JefeAreaService } from '@/app/modules/main/services/jefe-area.service';
 
 @Injectable({
   providedIn: 'root',
@@ -18,6 +19,7 @@ export class AuthService {
     private http: HttpClient, 
     private dexieService: DexieService, 
     private aprobacionesAreaService: AprobacionesAreaService,
+    private jefeArea: JefeAreaService,
     private router: Router
   ) { }
 
@@ -196,35 +198,57 @@ export class AuthService {
 
       console.log('Respuesta de obtenerAreaUsuario:', response);
 
-      // Verificar si la respuesta es un array y tiene datos
-      if (response && Array.isArray(response) && response.length > 0) {
-        const areaInfo = response[0];
-        
+      // El SP puede devolver un objeto único (FOR JSON sin array wrapper)
+      // o un array — normalizar siempre a array de filas.
+      const filas = Array.isArray(response)
+        ? response
+        : (response && typeof response === 'object' ? [response] : []);
+
+      // Verificar si hay filas.
+      // Multi-empresa/multi-area: filtrar por el ruc logueado y preferir la
+      // fila donde es jefe de area (puede no ser la primera).
+      if (filas.length > 0) {
+        const rucActual = usuario.ruc;
+        const filasRuc = rucActual
+          ? filas.filter((f: any) => !f.ruc || f.ruc === rucActual)
+          : filas;
+        const areaInfo = filasRuc.find((f: any) => !!f.esJefeArea) || filasRuc[0];
+
+        if (!areaInfo) {
+          // Solo tiene area en otras empresas -> sin area en la logueada
+          if (usuario.idarea || usuario.esJefeArea || usuario.rolArea) {
+            usuario = { ...usuario, idarea: null, nombreArea: null, esJefeArea: 0, rolArea: null };
+            await this.dexieService.saveUsuario(usuario);
+            this.jefeArea.invalidar();
+          }
+          // ✅ APLOGIST siempre a su bandeja de aprobaciones por área
+          if (this.tieneRol(usuario?.idrol, 'APLOGIST')) {
+            this.router.navigate(['/main/aprobaciones-area']);
+          }
+          return usuario;
+        }
+
         // Actualizar el usuario con la información del área
+        // esJefeArea: si el SP no devuelve la columna (versión antigua), se
+        // preserva el valor ya persistido en vez de pisarlo con undefined.
         const usuarioActualizado = {
           ...usuario,
           idarea: areaInfo.idarea?.toString(),
           nombreArea: areaInfo.nombreArea,
-          esJefeArea: areaInfo.esJefeArea,
+          esJefeArea: areaInfo.esJefeArea ?? usuario.esJefeArea ?? 0,
           rolArea: areaInfo.rolArea
         };
 
         // Guardar usuario actualizado en Dexie
         await this.dexieService.saveUsuario(usuarioActualizado);
+        this.jefeArea.invalidar();
         
         console.log('Usuario actualizado con información de área:', usuarioActualizado);
         
-        // ✅ Redirección según rol y área para APLOGIST
+        // ✅ APLOGIST siempre a su bandeja de aprobaciones por área
         if (this.tieneRol(usuarioActualizado.idrol, 'APLOGIST')) {
-          if (usuarioActualizado.idarea) {
-            // Si tiene área, redirigir a aprobaciones-area
-            console.log('🔄 APLOGIST con área - Redirigiendo a aprobaciones-area');
-            this.router.navigate(['/main/aprobaciones-area']);
-          } else {
-            // Si no tiene área, redirigir a aprobaciones
-            console.log('🔄 APLOGIST sin área - Redirigiendo a aprobaciones');
-            this.router.navigate(['/main/aprobaciones']);
-          }
+          console.log('🔄 APLOGIST - Redirigiendo a aprobaciones-area');
+          this.router.navigate(['/main/aprobaciones-area']);
         }
         
         return usuarioActualizado;
@@ -232,11 +256,19 @@ export class AuthService {
         // El usuario no tiene área asignada, continuar sin área
         console.log('ℹ️ Usuario sin área asignada - Usando flujo de aprobación normal');
         console.log('📝 Para asignar un área, contacte al administrador del sistema');
-        
-        // ✅ Redirección para APLOGIST sin área
+
+        // Limpiar datos de área obsoletos para no heredar permisos de jefe
+        // de una asignación anterior ya eliminada en LOGISTICA_UsuariosPorArea
+        if (usuario && (usuario.idarea || usuario.esJefeArea || usuario.rolArea)) {
+          usuario = { ...usuario, idarea: null, nombreArea: null, esJefeArea: 0, rolArea: null };
+          await this.dexieService.saveUsuario(usuario);
+          this.jefeArea.invalidar();
+        }
+
+        // ✅ APLOGIST siempre a su bandeja de aprobaciones por área
         if (this.tieneRol(usuario?.idrol, 'APLOGIST')) {
-          console.log('🔄 APLOGIST sin área - Redirigiendo a aprobaciones');
-          this.router.navigate(['/main/aprobaciones']);
+          console.log('🔄 APLOGIST sin área - Redirigiendo a aprobaciones-area');
+          this.router.navigate(['/main/aprobaciones-area']);
         }
         
         // Mostrar mensaje informativo al usuario (opcional)
