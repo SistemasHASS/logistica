@@ -256,6 +256,7 @@ export class NotificacionApiService {
     tipos: Set<string>;
     canalPorTipo: Map<string, string>;
     pollSegundos: number;
+    pollPorTipo: Map<string, number>;
   } | null = null;
   private configCacheTime = 0;
   private readonly CONFIG_TTL = 60000;
@@ -263,11 +264,14 @@ export class NotificacionApiService {
   /**
    * Config de notificaciones del rol del usuario actual (tipos habilitados y canal).
    * Retorna null si no hay config o falla la consulta (comportamiento anterior).
+   * pollPorTipo: override de intervalo (segundos) por tipo de notificación;
+   * los tipos sin override heredan pollSegundos global.
    */
   async obtenerConfigNotificaciones(): Promise<{
     tipos: Set<string>;
     canalPorTipo: Map<string, string>;
     pollSegundos: number;
+    pollPorTipo: Map<string, number>;
   } | null> {
     try {
       const usuario = await this.dexieService.showUsuario();
@@ -279,7 +283,7 @@ export class NotificacionApiService {
       ) {
         return this.configCache;
       }
-      const [configResp, paramsResp] = await Promise.all([
+      const [configResp, paramsResp, tiposResp] = await Promise.all([
         firstValueFrom(
           this.http.post<any>(`${this.API_URL_LOGISTICA}/notificacion-config/listar-config`, {
             idrol: usuario.idrol,
@@ -288,9 +292,13 @@ export class NotificacionApiService {
         firstValueFrom(
           this.http.post<any>(`${this.API_URL_LOGISTICA}/notificacion-config/listar-params`, {}),
         ),
+        firstValueFrom(
+          this.http.post<any>(`${this.API_URL_LOGISTICA}/notificacion-config/listar-tipos`, {}),
+        ),
       ]);
       const items: any[] = this.procesarRespuestaNotificaciones(configResp) as any[];
       const params: any[] = this.procesarRespuestaNotificaciones(paramsResp) as any[];
+      const catalogoTipos: any[] = this.procesarRespuestaNotificaciones(tiposResp) as any[];
       const tipos = new Set<string>(
         items.filter((i: any) => i.activo).map((i: any) => i.tipo_notificacion),
       );
@@ -299,13 +307,28 @@ export class NotificacionApiService {
       );
       const pollSegundos =
         Number(params.find((p: any) => p.clave === 'NOTIF_POLL_SEGUNDOS')?.valor) || 60;
-      this.configCache = { idrol: usuario.idrol, tipos, canalPorTipo, pollSegundos };
+      const pollPorTipo = new Map<string, number>(
+        catalogoTipos
+          .filter((t: any) => t.pollSegundos != null && Number(t.pollSegundos) >= 10)
+          .map((t: any) => [t.tipo_notificacion, Number(t.pollSegundos)]),
+      );
+      this.configCache = { idrol: usuario.idrol, tipos, canalPorTipo, pollSegundos, pollPorTipo };
       this.configCacheTime = Date.now();
       return this.configCache;
     } catch (e) {
       console.warn('No se pudo obtener la configuración de notificaciones:', e);
       return null;
     }
+  }
+
+  /** Última config cacheada de forma síncrona (null si aún no se cargó). */
+  get configActual(): {
+    tipos: Set<string>;
+    canalPorTipo: Map<string, string>;
+    pollSegundos: number;
+    pollPorTipo: Map<string, number>;
+  } | null {
+    return this.configCache;
   }
 
   /** Canal configurado para un tipo (AMBOS si no hay config). */

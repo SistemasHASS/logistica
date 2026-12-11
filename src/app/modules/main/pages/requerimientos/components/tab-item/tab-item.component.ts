@@ -194,12 +194,15 @@ export class TabItemComponent {
   descargandoPlantilla = false;
 
   async descargarPlantilla() {
-    if (this.TipoSelecionado === 'COMPRA') {
-      this.itemSvc.descargarPlantillaCompra();
-    } else if (this.TipoSelecionado === 'CONSUMO' && !this.descargandoPlantilla) {
+    if (this.descargandoPlantilla) return;
+    if (this.TipoSelecionado === 'COMPRA' || this.TipoSelecionado === 'CONSUMO') {
       this.descargandoPlantilla = true;
       try {
-        await this.itemSvc.descargarPlantillaConsumo();
+        if (this.TipoSelecionado === 'COMPRA') {
+          await this.itemSvc.descargarPlantillaCompra();
+        } else {
+          await this.itemSvc.descargarPlantillaConsumo();
+        }
       } finally {
         this.descargandoPlantilla = false;
       }
@@ -220,13 +223,38 @@ export class TabItemComponent {
       } else if (result.areaDetectada) {
         this.itemSvc.alertarAreaNoEncontrada(result.areaDetectada);
       }
+      if (result.idalmacenDetectado) {
+        this.almacenChange.emit(result.idalmacenDetectado);
+      }
     } else {
       const result = await this.itemSvc.cargarExcel(file, this.activosFijosFiltrados);
       this.lineasPreview = result.lineasPreview;
       this.tieneErroresExcel = result.tieneErrores;
       this.puedeGuardar = result.puedeGuardar;
+      if (result.idalmacenDetectado) {
+        this.almacenChange.emit(result.idalmacenDetectado);
+      }
     }
     this.modalVisible = true;
+  }
+
+  // El usuario cambió el almacén en el modal de carga masiva: se propaga a
+  // todas las líneas (un solo almacén por requerimiento), se sincroniza la
+  // cabecera y en CONSUMO se revalida el stock contra el nuevo almacén.
+  async onAlmacenCargaMasiva(idalmacen: string) {
+    // Vacío = opcional sin valor: revierte al almacén configurado
+    const efectivo = idalmacen || this.maestrasSvc.configuracion?.idalmacen || '';
+    this.itemSvc.aplicarAlmacenPreview(this.lineasPreview, efectivo);
+    this.almacenChange.emit(efectivo);
+    if (this.TipoSelecionado === 'CONSUMO') {
+      await this.itemSvc.validarStockLineas(this.lineasPreview, this.activosFijosFiltrados);
+    }
+    this.lineasPreview.forEach((r) =>
+      this.itemSvc.validarFilaSimple(r, this.lineasPreview, this.activosFijosFiltrados),
+    );
+    this.tieneErroresExcel = this.lineasPreview.some((r: any) => r.errores.length > 0);
+    this.puedeGuardar =
+      this.lineasPreview.length > 0 && !this.lineasPreview.some((r: any) => r.error);
   }
   editarRequerimiento(i: number) { this.editarEvt.emit(i); }
   copiarRequerimiento(i: number) { this.copiarEvt.emit(i); }

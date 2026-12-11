@@ -1366,11 +1366,119 @@ export class RequerimientosItemService {
       const activoExiste = activosFijos.some((af: any) => af.activo === row.activofijo);
       if (!activoExiste) row.errores.push({ columna: 'ActivoFijo', mensaje: 'No existe el activo fijo' });
     }
+    this.validarAlmacenFila(row);
     row.error = row.errores.length > 0;
   }
 
   alertarAreaNoEncontrada(area: string): void {
     this.alertService.mostrarInfo(`Área "${area}" no encontrada en el catálogo. Verifique el área manualmente.`);
+  }
+
+  // Almacén de referencia de la carga masiva en curso: un solo almacén
+  // por requerimiento (la cabecera solo guarda uno en logistica_req).
+  almacenExcelRef = '';
+
+  private validarAlmacenFila(row: DetalleExcelPreview): void {
+    if (row.almacen && !row.idalmacen) {
+      row.errores.push({ columna: 'Almacén', mensaje: 'No existe en la empresa' });
+    } else if (this.almacenExcelRef && row.idalmacen && row.idalmacen !== this.almacenExcelRef) {
+      row.errores.push({ columna: 'Almacén', mensaje: 'Debe ser un solo almacén por requerimiento' });
+    }
+  }
+
+  // Aplica la columna ALMACEN (opcional) de la plantilla: resuelve cada valor
+  // contra la maestra de la empresa, fija un solo almacén para el requerimiento
+  // y completa las filas vacías con el almacén efectivo (detectado o el
+  // configurado). Devuelve el idalmacen detectado en el archivo ('' si ninguno).
+  private procesarAlmacenExcel(
+    lineasPreview: DetalleExcelPreview[],
+    revalidar: (fila: DetalleExcelPreview) => void,
+  ): string {
+    const ids = [
+      ...new Set(
+        lineasPreview
+          .filter((l) => String(l.almacen ?? '').trim() !== '' && l.idalmacen)
+          .map((l) => l.idalmacen as string),
+      ),
+    ];
+    const idalmacenDetectado = ids[0] ?? '';
+    const idalmacenFinal =
+      idalmacenDetectado ||
+      (this.maestras.almacenSeleccionado || this.maestras.configuracion?.idalmacen || '')
+        .toString()
+        .trim();
+    this.almacenExcelRef = idalmacenFinal;
+    if (idalmacenDetectado) {
+      this.maestras.almacenSeleccionado = idalmacenDetectado;
+    }
+    const nombreFinal =
+      this.maestras.almacenes.find((a: any) => a.idalmacen == idalmacenFinal)?.almacen ?? '';
+    for (const l of lineasPreview) {
+      if (String(l.almacen ?? '').trim() === '') {
+        l.almacen = nombreFinal;
+        l.idalmacen = idalmacenFinal;
+      }
+    }
+    // Revalidar para aplicar la regla de almacén único y de existencia
+    lineasPreview.forEach(revalidar);
+    return idalmacenDetectado;
+  }
+
+  // Propaga el almacén elegido en el modal de vista previa a todas las
+  // líneas (un solo almacén por requerimiento) y actualiza la referencia.
+  aplicarAlmacenPreview(lineasPreview: DetalleExcelPreview[], idalmacen: string): void {
+    const alm = (this.maestras.almacenes || []).find((a: any) => a.idalmacen == idalmacen);
+    for (const l of lineasPreview) {
+      l.idalmacen = idalmacen;
+      l.almacen = alm?.almacen ?? '';
+    }
+    this.almacenExcelRef = idalmacen;
+    if (idalmacen) {
+      this.maestras.almacenSeleccionado = idalmacen;
+    }
+  }
+
+  // Valida el stock de las líneas del preview contra el almacén del
+  // requerimiento (CONSUMO). Se usa al cargar el Excel y cuando el usuario
+  // cambia el almacén en el modal de vista previa.
+  async validarStockLineas(
+    lineasPreview: DetalleExcelPreview[],
+    activosFijos: any[],
+  ): Promise<void> {
+    const idalmacen = (
+      this.maestras.almacenSeleccionado ||
+      this.maestras.configuracion?.idalmacen ||
+      ''
+    )
+      .toString()
+      .trim();
+    if (!idalmacen || !lineasPreview.length) return;
+    try {
+      const resp: any[] = await firstValueFrom(
+        this.requerimientosService.validarStockItems(
+          idalmacen,
+          lineasPreview.map((l) => ({ codigo: l.codigo, producto: l.codigo, cantidad: l.cantidad })),
+        ),
+      );
+      const stockMap = new Map<string, any>();
+      for (const r of resp || []) {
+        const cod = r.codigo ?? r.iditem;
+        if (cod !== undefined && cod !== null && cod !== '') {
+          stockMap.set(this.padCodigo(cod), r);
+        }
+      }
+      for (const fila of lineasPreview) {
+        const res = stockMap.get(fila.codigo);
+        if (res) {
+          fila.stockDisponible = Number(res.stockDisponible ?? 0);
+          fila.estadoStock = res.estadoStock;
+        }
+        // Revalidar para aplicar la regla de stock sobre la fila
+        this.validarFila(fila, lineasPreview, activosFijos);
+      }
+    } catch (e) {
+      console.error('No se pudo validar el stock de la carga masiva:', e);
+    }
   }
 
   validarFilaCompra(row: DetalleExcelPreview): void {
@@ -1392,10 +1500,12 @@ export class RequerimientosItemService {
     if (!row.cantidad || row.cantidad <= 0) {
       row.errores.push({ columna: 'Cantidad', mensaje: 'Debe ser mayor a 0' });
     }
+    this.validarAlmacenFila(row);
     row.error = row.errores.length > 0;
   }
 
-  async cargarExcelCompra(file: File): Promise<{ lineasPreview: DetalleExcelPreview[]; tieneErrores: boolean; puedeGuardar: boolean; areaDetectada: string; idAreaDetectada: string; responsableDetectado: string }> {
+  async cargarExcelCompra(file: File): Promise<{ lineasPreview: DetalleExcelPreview[]; tieneErrores: boolean; puedeGuardar: boolean; areaDetectada: string; idAreaDetectada: string; responsableDetectado: string; idalmacenDetectado: string }> {
+    await this.maestras.asegurarAlmacenes();
     const data = await file.arrayBuffer();
     const workbook = XLSX.read(data);
     const sheet = workbook.Sheets[workbook.SheetNames[0]];
@@ -1426,6 +1536,13 @@ export class RequerimientosItemService {
       const proyectoRaw = r['PROYECTO'] ?? r['PROJECT'] ?? r['PROY'] ?? '';
       // Búsqueda flexible de ACTIVIDAD/LABOR
       const laborRaw = r['ACTIVIDAD'] ?? r['LABOR'] ?? r['ACTIVITY'] ?? '';
+      // Búsqueda flexible de ALMACEN (columna opcional de la plantilla)
+      const almacenRaw = String(
+        r['ALMACEN'] ?? r['ALMACÉN'] ?? r['ALMACEN DESTINO'] ?? r['WAREHOUSE'] ?? '',
+      ).trim();
+      const almacenResuelto = almacenRaw
+        ? this.maestras.resolverAlmacenDesdeTexto(almacenRaw)
+        : null;
 
       // Búsqueda mejorada de CECO: localname exacto → localname parcial → costcenter → fallback
       let ceco = cecoRaw;
@@ -1479,22 +1596,30 @@ export class RequerimientosItemService {
         labor: laborRaw || (this.maestras.laborSeleccionado?.labor ?? ''),
         activofijo: '',
         afectoIGV: itemEncontrado?.afectoIGV === 'N' ? 'N' : 'S',
+        almacen: almacenResuelto?.almacen ?? almacenRaw,
+        idalmacen: almacenResuelto?.idalmacen ?? '',
         errores: [],
         error: false,
       };
 
-      // Agrupar por código: si ya existe, sumar cantidad
-      if (lineasAgrupadas.has(codigoPadded)) {
-        const filaExistente = lineasAgrupadas.get(codigoPadded)!;
+      // Agrupar por código + almacén: si ya existe, sumar cantidad
+      const claveFila = `${codigoPadded}|${fila.idalmacen ?? ''}`;
+      if (lineasAgrupadas.has(claveFila)) {
+        const filaExistente = lineasAgrupadas.get(claveFila)!;
         filaExistente.cantidad += fila.cantidad;
       } else {
         this.validarFilaCompra(fila);
-        lineasAgrupadas.set(codigoPadded, fila);
+        lineasAgrupadas.set(claveFila, fila);
       }
     }
 
     // Convertir Map a array
     lineasPreview.push(...lineasAgrupadas.values());
+    // Columna ALMACEN (opcional): fija el almacén del requerimiento y
+    // marca las filas que difieren del almacén elegido
+    const idalmacenDetectado = this.procesarAlmacenExcel(lineasPreview, (f) =>
+      this.validarFilaCompra(f),
+    );
     if (idAreaDetectada) {
       this.maestras.areaSeleccionada = idAreaDetectada;
     }
@@ -1505,10 +1630,11 @@ export class RequerimientosItemService {
     }
     const tieneErrores = lineasPreview.some((r) => r.errores.length > 0);
     const puedeGuardar = !lineasPreview.some((l) => l.error);
-    return { lineasPreview, tieneErrores, puedeGuardar, areaDetectada, idAreaDetectada, responsableDetectado };
+    return { lineasPreview, tieneErrores, puedeGuardar, areaDetectada, idAreaDetectada, responsableDetectado, idalmacenDetectado };
   }
 
-  async cargarExcel(file: File, activosFijos: any[]): Promise<{ lineasPreview: DetalleExcelPreview[]; tieneErrores: boolean; puedeGuardar: boolean }> {
+  async cargarExcel(file: File, activosFijos: any[]): Promise<{ lineasPreview: DetalleExcelPreview[]; tieneErrores: boolean; puedeGuardar: boolean; idalmacenDetectado: string }> {
+    await this.maestras.asegurarAlmacenes();
     const data = await file.arrayBuffer();
     const workbook = XLSX.read(data);
     // La plantilla nueva trae hojas "Carga" y "Catalogo Items": leer por nombre
@@ -1534,6 +1660,13 @@ export class RequerimientosItemService {
       const cecoRaw = r['CECO'] ?? r['CENTRO DE COSTO'] ?? r['CENTRO_COSTO'] ?? r['COST CENTER'] ?? r['Centro Costo'] ?? r['Centro de costos'] ?? '';
       // Búsqueda flexible de PROYECTO
       const proyectoRaw = r['PROYECTO'] ?? r['PROJECT'] ?? r['PROY'] ?? r['Proyecto'] ?? '';
+      // Búsqueda flexible de ALMACEN (columna opcional de la plantilla)
+      const almacenRaw = String(
+        r['ALMACEN'] ?? r['ALMACÉN'] ?? r['Almacén'] ?? r['WAREHOUSE'] ?? '',
+      ).trim();
+      const almacenResuelto = almacenRaw
+        ? this.maestras.resolverAlmacenDesdeTexto(almacenRaw)
+        : null;
 
       // Búsqueda mejorada de CECO: localname exacto → localname parcial → costcenter → fallback
       let ceco = cecoRaw;
@@ -1588,63 +1721,39 @@ export class RequerimientosItemService {
           '',
         labor: this.maestras.laborSeleccionado?.labor ?? '',
         afectoIGV: itemEncontrado?.afectoIGV === 'N' ? 'N' : 'S',
+        almacen: almacenResuelto?.almacen ?? almacenRaw,
+        idalmacen: almacenResuelto?.idalmacen ?? '',
         errores: [],
         error: false,
       };
 
-      // Agrupar por código: si ya existe, sumar cantidad
-      if (lineasAgrupadas.has(codigoPadded)) {
-        const filaExistente = lineasAgrupadas.get(codigoPadded)!;
+      // Agrupar por código + almacén: si ya existe, sumar cantidad
+      const claveFila = `${codigoPadded}|${fila.idalmacen ?? ''}`;
+      if (lineasAgrupadas.has(claveFila)) {
+        const filaExistente = lineasAgrupadas.get(claveFila)!;
         filaExistente.cantidad += fila.cantidad;
       } else {
         this.validarFila(fila, lineasPreview, activosFijos);
-        lineasAgrupadas.set(codigoPadded, fila);
+        lineasAgrupadas.set(claveFila, fila);
       }
     }
 
     // Convertir Map a array
     lineasPreview.push(...lineasAgrupadas.values());
+    // Columna ALMACEN (opcional): fija el almacén del requerimiento antes de
+    // validar el stock, y marca las filas que difieren del almacén elegido
+    const idalmacenDetectado = this.procesarAlmacenExcel(lineasPreview, (f) =>
+      this.validarFila(f, lineasPreview, activosFijos),
+    );
 
     // Validación de stock en lote (solo CONSUMO, con almacén configurado)
     if (this.TipoSelecionado === 'CONSUMO' && lineasPreview.length) {
-      const idalmacen = (
-        this.maestras.almacenSeleccionado ||
-        this.maestras.configuracion?.idalmacen ||
-        ''
-      ).toString().trim();
-      if (idalmacen) {
-        try {
-          const resp: any[] = await firstValueFrom(
-            this.requerimientosService.validarStockItems(
-              idalmacen,
-              lineasPreview.map((l) => ({ codigo: l.codigo, producto: l.codigo, cantidad: l.cantidad })),
-            ),
-          );
-          const stockMap = new Map<string, any>();
-          for (const r of resp || []) {
-            const cod = r.codigo ?? r.iditem;
-            if (cod !== undefined && cod !== null && cod !== '') {
-              stockMap.set(this.padCodigo(cod), r);
-            }
-          }
-          for (const fila of lineasPreview) {
-            const res = stockMap.get(fila.codigo);
-            if (res) {
-              fila.stockDisponible = Number(res.stockDisponible ?? 0);
-              fila.estadoStock = res.estadoStock;
-            }
-            // Revalidar para aplicar la regla de stock sobre la fila
-            this.validarFila(fila, lineasPreview, activosFijos);
-          }
-        } catch (e) {
-          console.error('No se pudo validar el stock de la carga masiva:', e);
-        }
-      }
+      await this.validarStockLineas(lineasPreview, activosFijos);
     }
 
     const tieneErrores = lineasPreview.some((r) => r.errores.length > 0);
     const puedeGuardar = !lineasPreview.some((l) => l.error);
-    return { lineasPreview, tieneErrores, puedeGuardar };
+    return { lineasPreview, tieneErrores, puedeGuardar, idalmacenDetectado };
   }
 
   guardarDetalleMasivo(lineasPreview: any[], puedeGuardar: boolean): DetalleRequerimiento[] | null {
@@ -2103,7 +2212,13 @@ export class RequerimientosItemService {
   }
 
   // ── Plantillas de carga masiva ─────────────────────────────────────────────
-  descargarPlantillaCompra(): void {
+  async descargarPlantillaCompra(): Promise<void> {
+    await this.maestras.asegurarAlmacenes();
+    if (!this.maestras.proyectos?.length) await this.maestras.ListarProyectos();
+    const almacenes: any[] = this.maestras.almacenes || [];
+    const proyectos: any[] = this.maestras.proyectos || [];
+
+    const wb = new ExcelJS.Workbook();
     const headers = [
       'COD MATERIAL',
       'DESCRIPCION',
@@ -2114,14 +2229,64 @@ export class RequerimientosItemService {
       'CENTRO DE COSTO',
       'PROYECTO',
       'ACTIVIDAD',
+      'ALMACEN',
     ];
-    const ws = XLSX.utils.aoa_to_sheet([headers]);
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, 'Plantilla Compra');
-    XLSX.writeFile(wb, 'plantilla_carga_masiva_compra.xlsx');
+    const ws = wb.addWorksheet('Plantilla Compra');
+    ws.addRow(headers);
+    ws.columns = headers.map(() => ({ width: 18 }));
+    // Columna "COD MATERIAL" en formato texto: acepta letras y conserva ceros a la izquierda
+    ws.getColumn('A').numFmt = '@';
+
+    // Hoja "Listas": maestras de la empresa logueada para los desplegables
+    const wsListas = wb.addWorksheet('Listas');
+    wsListas.addRow(['ALMACEN', 'PROYECTO']);
+    wsListas.columns = [{ width: 40 }, { width: 30 }];
+    const maxListas = Math.max(almacenes.length, proyectos.length, 1);
+    for (let i = 0; i < maxListas; i++) {
+      wsListas.addRow([
+        almacenes[i]?.almacen ?? almacenes[i]?.idalmacen ?? null,
+        proyectos[i]?.proyectoio ?? null,
+      ]);
+    }
+    const listaRef = (col: string, n: number) =>
+      `'Listas'!$${col}$2:$${col}$${Math.max(n, 1) + 1}`;
+    // Desplegables en la hoja Plantilla Compra (columnas H=PROYECTO, J=ALMACEN)
+    const dvConfig: [string, string][] = [
+      ['H', listaRef('B', proyectos.length)],
+      ['J', listaRef('A', almacenes.length)],
+    ];
+    for (const [col, ref] of dvConfig) {
+      for (let rowNum = 2; rowNum <= 500; rowNum++) {
+        ws.getCell(`${col}${rowNum}`).dataValidation = {
+          type: 'list', allowBlank: true, formulae: [ref],
+        };
+      }
+    }
+
+    // Hoja "Instrucciones"
+    const wsInst = wb.addWorksheet('Instrucciones');
+    wsInst.columns = [{ width: 110 }];
+    [
+      'PLANTILLA DE CARGA MASIVA - REQUERIMIENTO DE COMPRA',
+      '',
+      '1. Llene la hoja "Plantilla Compra" con los ítems del requerimiento.',
+      '2. Las columnas PROYECTO y ALMACEN tienen listas desplegables con los',
+      '   valores de las maestras (hoja "Listas").',
+      '3. La columna ALMACEN es opcional. Si la deja vacía se usa el almacén',
+      '   configurado en parámetros. Todas las filas deben usar el mismo almacén.',
+      `Generado: ${new Date().toLocaleString('es-PE')}`,
+    ].forEach((t) => wsInst.addRow([t]));
+
+    const buffer = await wb.xlsx.writeBuffer();
+    saveAs(
+      new Blob([buffer], { type: 'application/octet-stream' }),
+      'plantilla_carga_masiva_compra.xlsx',
+    );
   }
 
   async descargarPlantillaConsumo(): Promise<void> {
+    await this.maestras.asegurarAlmacenes();
+    const almacenes: any[] = this.maestras.almacenes || [];
     const idalmacen = (
       this.maestras.almacenSeleccionado ||
       this.maestras.configuracion?.idalmacen ||
@@ -2171,6 +2336,7 @@ export class RequerimientosItemService {
       'ActivoFijo',
       'CECO',
       'PROYECTO',
+      'ALMACEN',
     ];
     const wsCarga = wb.addWorksheet('Carga');
     wsCarga.addRow(headers);
@@ -2184,24 +2350,26 @@ export class RequerimientosItemService {
     const proyectos: any[] = this.maestras.proyectos || [];
     const labores: any[] = this.maestras.labores || [];
     const wsListas = wb.addWorksheet('Listas');
-    wsListas.addRow(['CECO', 'TURNO', 'PROYECTO', 'LABOR']);
-    wsListas.columns = [{ width: 40 }, { width: 20 }, { width: 30 }, { width: 30 }];
-    const maxListas = Math.max(cecos.length, turnos.length, proyectos.length, labores.length, 1);
+    wsListas.addRow(['CECO', 'TURNO', 'PROYECTO', 'LABOR', 'ALMACEN']);
+    wsListas.columns = [{ width: 40 }, { width: 20 }, { width: 30 }, { width: 30 }, { width: 40 }];
+    const maxListas = Math.max(cecos.length, turnos.length, proyectos.length, labores.length, almacenes.length, 1);
     for (let i = 0; i < maxListas; i++) {
       wsListas.addRow([
         cecos[i]?.localname ?? null,
         turnos[i]?.nombreTurno ?? turnos[i]?.id ?? null,
         proyectos[i]?.proyectoio ?? null,
         labores[i]?.labor ?? null,
+        almacenes[i]?.almacen ?? almacenes[i]?.idalmacen ?? null,
       ]);
     }
 
-    // Desplegables en la hoja Carga (columnas E=Turno, G=CECO, H=PROYECTO)
+    // Desplegables en la hoja Carga (columnas E=Turno, G=CECO, H=PROYECTO, I=ALMACEN)
     const listaRef = (col: string, n: number) => `'Listas'!$${col}$2:$${col}$${Math.max(n, 1) + 1}`;
     const dvConfig: [string, string][] = [
       ['E', listaRef('B', turnos.length)],
       ['G', listaRef('A', cecos.length)],
       ['H', listaRef('C', proyectos.length)],
+      ['I', listaRef('E', almacenes.length)],
     ];
     for (const [col, ref] of dvConfig) {
       for (let rowNum = 2; rowNum <= 500; rowNum++) {
@@ -2245,8 +2413,9 @@ export class RequerimientosItemService {
       '2. La hoja "Catalogo Items" muestra los ítems del almacén configurado y su stock disponible.',
       '3. Copie el CODIGO del catálogo a la columna "Cod. Item"; la descripción y unidad de medida',
       '   se completan automáticamente al cargar el archivo.',
-      '4. Las columnas Turno, CECO y PROYECTO tienen listas desplegables con los valores',
-      '   de las maestras (hoja "Listas"). Si las deja vacías se usa lo configurado en parámetros.',
+      '4. Las columnas Turno, CECO, PROYECTO y ALMACEN tienen listas desplegables con los',
+      '   valores de las maestras (hoja "Listas"). Si las deja vacías se usa lo configurado',
+      '   en parámetros. ALMACEN es opcional pero todas las filas deben usar el mismo.',
       '5. La cantidad no puede superar el stock disponible del almacén.',
       '6. El stock se valida nuevamente al cargar el archivo y al aprobar el requerimiento.',
       '',

@@ -13,6 +13,7 @@ interface TipoNotificacion {
   descripcion: string;
   modulo: string;
   activo: boolean;
+  pollSegundos?: number | null;
 }
 
 interface FilaConfig {
@@ -37,7 +38,7 @@ export class AdminNotificacionesConfigComponent implements OnInit {
   loadingTipos = false;
   modalTipoVisible = false;
   tipoEditando: TipoNotificacion | null = null;
-  tipoForm: TipoNotificacion = { tipo_notificacion: '', descripcion: '', modulo: '', activo: true };
+  tipoForm: TipoNotificacion = { tipo_notificacion: '', descripcion: '', modulo: '', activo: true, pollSegundos: null };
   moduloOtro = false; // true cuando se elige "Otro..." en el select de módulo
 
   /** Todos los módulos configurables: ids del menú dinámico + los del catálogo. */
@@ -119,7 +120,7 @@ export class AdminNotificacionesConfigComponent implements OnInit {
     this.tipoEditando = tipo ?? null;
     this.tipoForm = tipo
       ? { ...tipo }
-      : { tipo_notificacion: '', descripcion: '', modulo: '', activo: true };
+      : { tipo_notificacion: '', descripcion: '', modulo: '', activo: true, pollSegundos: null };
     // Si el módulo no está en la lista, activar el input libre
     this.moduloOtro = !!tipo && !this.modulosExistentes.includes(tipo.modulo);
     this.modalTipoVisible = true;
@@ -134,6 +135,10 @@ export class AdminNotificacionesConfigComponent implements OnInit {
   async guardarTipo() {
     if (!this.tipoForm.tipo_notificacion?.trim() || !this.tipoForm.modulo?.trim()) {
       this.alertService.showAlert('Campos requeridos', 'Tipo y módulo son obligatorios.', 'warning');
+      return;
+    }
+    if (this.tipoForm.pollSegundos != null && this.tipoForm.pollSegundos < 10) {
+      this.alertService.showAlert('Valor inválido', 'El intervalo por tipo debe ser al menos 10 segundos o quedar vacío.', 'warning');
       return;
     }
     try {

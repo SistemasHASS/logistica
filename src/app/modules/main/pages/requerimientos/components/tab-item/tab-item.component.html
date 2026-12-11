@@ -578,10 +578,12 @@
   [puedeGuardar]="puedeGuardar"
   [turnos]="turnosParaCarga"
   [cecos]="maestrasSvc.cecos"
+  [almacenes]="almacenes"
   [activosFijosFiltrados]="activosFijosFiltrados"
   [tipoRequerimiento]="TipoSelecionado"
   (cerrarEvt)="cerrarModalCargaMasiva()"
   (guardarEvt)="guardarDetalleMasivo()"
   (validarFilaEvt)="validarFila($event)"
   (lineasCambiadasEvt)="onLineasCambiadas($event)"
+  (almacenChangeEvt)="onAlmacenCargaMasiva($event)"
 ></app-modal-carga-masiva>

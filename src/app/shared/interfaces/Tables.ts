@@ -1079,6 +1079,8 @@ export interface DetalleExcelPreview {
   labor: string;
   activofijo: string;
   afectoIGV?: string;
+  almacen?: string;
+  idalmacen?: string;
   stockDisponible?: number;
   estadoStock?: string;
   errores: ErrorExcel[];

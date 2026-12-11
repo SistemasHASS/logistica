@@ -344,6 +344,45 @@ export class RequerimientosMaestrasService {
     return almacen?.almacen ?? '---';
   }
 
+  // Garantiza que this.almacenes tenga los almacenes de la empresa logueada:
+  // primero Dexie; si está vacío, consulta el API por ruc y guarda el resultado.
+  async asegurarAlmacenes(): Promise<void> {
+    if (!this.almacenes?.length) await this.ListarAlmacenes();
+    if (!this.almacenes?.length && this.usuario?.ruc) {
+      try {
+        const resp: any = await firstValueFrom(
+          this.maestrasService.getAlmacenes([{ ruc: this.usuario.ruc, aplicacion: 'LOGISTICA' }]),
+        );
+        if (Array.isArray(resp) && resp.length) {
+          await this.dexieService.saveAlmacenes(resp);
+          this.almacenes = resp;
+        }
+      } catch (e) {
+        console.error('Error al cargar almacenes desde API:', e);
+      }
+    }
+  }
+
+  // Resuelve un texto de Excel a un almacén de la empresa logueada.
+  // Acepta el nombre (a.almacen) o el código (a.idalmacen, ej. 'H001').
+  resolverAlmacenDesdeTexto(texto: any): { idalmacen: string; almacen: string } | null {
+    const normalizar = (s: any) =>
+      String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().trim();
+
+    const t = normalizar(texto);
+    if (!t) return null;
+    const lista = this.almacenes || [];
+    const exacto = lista.find(
+      (a: any) => normalizar(a.almacen) === t || normalizar(a.idalmacen) === t,
+    );
+    const parcial = exacto || lista.find(
+      (a: any) => normalizar(a.almacen).includes(t) || normalizar(a.idalmacen) === t,
+    );
+    return parcial
+      ? { idalmacen: String(parcial.idalmacen), almacen: String(parcial.almacen ?? parcial.idalmacen) }
+      : null;
+  }
+
   mostrarAlmacenDestino(c: any): string {
     const destino = this.alamcenesDestino.find((a: any) => a.idalmacen == c?.idalmacendestino);
     return destino?.almacen ?? '---';

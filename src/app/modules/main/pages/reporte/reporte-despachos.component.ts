@@ -38,6 +38,7 @@ export class ReporteDespachosComponent implements OnInit, OnDestroy {
   private intervalId?: any;
   private despachosAPI: any[] = []; // Cache de despachos atendidos desde API
   private usuario: any = null; // Usuario logueado para filtro multiempresa
+  private empresasMap = new Map<string, string>(); // ruc -> razón social
 
   /** KPI: requerimientos pendientes de atención (estado APROBADO). */
   get kpiPendientes(): number {
@@ -82,8 +83,22 @@ export class ReporteDespachosComponent implements OnInit, OnDestroy {
   private async cargarUsuario(): Promise<void> {
     try {
       this.usuario = await this.dexieService.getUsuarioLogueado();
+      const empresas = await this.dexieService.showEmpresas();
+      for (const e of empresas || []) {
+        if (e?.ruc) {
+          this.empresasMap.set((e.ruc + '').trim(), e.razonsocial || e.ruc);
+        }
+      }
     } catch (error) {
       console.error('Error al cargar usuario:', error);
+    }
+  }
+
+  /** Rellena el campo empresa (razón social) a partir del ruc del despacho. */
+  private resolverEmpresa(d: any): void {
+    if (!d) return;
+    if (!d.empresa && d.ruc) {
+      d.empresa = this.empresasMap.get((d.ruc + '').trim()) || d.ruc;
     }
   }
 
@@ -95,10 +110,8 @@ export class ReporteDespachosComponent implements OnInit, OnDestroy {
 
   async cargarDespachosAPI() {
     try {
-      // Filtro multiempresa: ALLOGIST solo ve su empresa
-      const filtros = this.usuario?.idrol?.includes('ALLOGIST') && this.usuario?.ruc
-        ? [{ ruc: this.usuario.ruc }]
-        : [{}];
+      // Filtro multiempresa: el reporte siempre se acota a la empresa del usuario
+      const filtros = this.usuario?.ruc ? [{ ruc: this.usuario.ruc }] : [{}];
       // Cargar atendidos desde API solo una vez
       const despachosAPI = await new Promise<any[]>((resolve, reject) => {
         this.despachosService.listarDespachosRealizados(filtros).subscribe({
@@ -114,6 +127,7 @@ export class ReporteDespachosComponent implements OnInit, OnDestroy {
           error: (err) => reject(err),
         });
       });
+      despachosAPI.forEach((d: any) => this.resolverEmpresa(d));
       this.despachosAPI = despachosAPI;
     } catch (error) {
       console.error('Error al cargar despachos desde API:', error);
@@ -153,7 +167,8 @@ export class ReporteDespachosComponent implements OnInit, OnDestroy {
       
       // Combinar Dexie con cache de API
       this.despachos = [...despachosDexie, ...this.despachosAPI];
-      
+      this.despachos.forEach((d: any) => this.resolverEmpresa(d));
+
       this.aplicarFiltro();
     } catch (error) {
       console.error('Error al cargar despachos desde Dexie:', error);
@@ -176,7 +191,8 @@ export class ReporteDespachosComponent implements OnInit, OnDestroy {
 
   listarDespachos() {
     this.loading = true;
-    this.despachosService.listarDespachosRealizados([{}]).subscribe({
+    const filtros = this.usuario?.ruc ? [{ ruc: this.usuario.ruc }] : [{}];
+    this.despachosService.listarDespachosRealizados(filtros).subscribe({
       next: (data: any) => {
         if (Array.isArray(data)) {
           this.despachos = data;
@@ -275,6 +291,7 @@ export class ReporteDespachosComponent implements OnInit, OnDestroy {
         'N° Requisición': d.numeroRequisicion || '',
         'ID Requerimiento': d.idrequerimiento || '',
         'Fecha Despacho': d.fechaDespacho ? new Date(d.fechaDespacho).toLocaleString('es-PE') : '',
+        'Empresa': d.empresa || d.ruc || '',
         'Almacén': d.almacen || '',
         'Usuario': d.usuario || '',
         'Estado': d.estado || ''
@@ -289,6 +306,7 @@ export class ReporteDespachosComponent implements OnInit, OnDestroy {
         { wch: 15 },  // N° Requisición
         { wch: 20 },  // ID Requerimiento
         { wch: 20 },  // Fecha Despacho
+        { wch: 30 },  // Empresa
         { wch: 15 },  // Almacén
         { wch: 20 },  // Usuario
         { wch: 15 },  // Estado

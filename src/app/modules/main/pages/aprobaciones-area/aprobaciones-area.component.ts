@@ -2224,6 +2224,28 @@ export class AprobacionesAreaComponent implements OnInit {
           '✅ Requisición actualizada correctamente en DB:',
           resultado,
         );
+
+        // Reflejar el correlativo SPRING en Dexie para que Despachos muestre
+        // el N° de requisición de inmediato (sin esperar recarga/sincronización)
+        try {
+          const tablas: any[] = [
+            this.dexieService.requerimientos,
+            this.dexieService.requerimientosCommodity,
+            this.dexieService.requerimientosActivoFijo,
+            this.dexieService.requerimientosActivoFijoMenor,
+          ];
+          for (const tabla of tablas) {
+            const registros = await tabla
+              .where('idrequerimiento')
+              .equals(idrequerimiento)
+              .toArray();
+            for (const local of registros) {
+              await tabla.update(local.id, { RequisicionNumero: correlativoSPRING });
+            }
+          }
+        } catch (e) {
+          console.warn('No se pudo actualizar RequisicionNumero en Dexie:', e);
+        }
       } else {
         console.error('❌ Error al actualizar requisición:', resp);
       }
