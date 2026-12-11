@@ -661,6 +661,11 @@ export class DespachoComponent implements OnInit {
     this.detalleTodosSinStock = this.detalle.length > 0 && this.detalle.every((d: any) => d.stock === 0);
     this.detalleAlgunoSinStock = this.detalle.some((d: any) => d.estadoAtencion !== 'CON STOCK');
 
+    // Refrescar stock desde el backend con la misma fuente usada al registrar
+    // la atención (LOGISTICA_ValidarStockItems). El cache local puede no cubrir
+    // el almacén del requerimiento (filtro por CompaniaSocio).
+    this.refrescarStockDetalle(r);
+
     // Notificación toast en esquina superior derecha
     const numReq = r.RequisicionNumero || r.idrequerimiento || 'N/A';
     if (this.detalleTodosSinStock) {
@@ -678,6 +683,49 @@ export class DespachoComponent implements OnInit {
     }
   }
 
+  /**
+   * Consulta el stock real en backend (LOGISTICA_ValidarStockItems) para el
+   * almacén del requerimiento y actualiza stock/atender/estado de cada ítem.
+   * Si falla, se mantiene el stock calculado desde el cache local.
+   */
+  stockDetalleConsultando = false;
+
+  private refrescarStockDetalle(r: any) {
+    const idalmacen = r?.idalmacen || '';
+    if (!idalmacen || !this.detalle?.length) return;
+
+    const itemsParaValidar = this.detalle.map((d: any) => ({
+      codigo: d.codigo,
+      producto: d.codigo,
+      cantidad: Number(d.cantidad) || 0,
+    }));
+
+    this.stockDetalleConsultando = true;
+    this.despachosService.validarStockItems(idalmacen, itemsParaValidar).subscribe({
+      next: (resp: any[]) => {
+        this.stockDetalleConsultando = false;
+        (resp || []).forEach((it: any) => {
+          const d = this.detalle.find((x: any) => x.codigo === it.codigo);
+          if (!d) return;
+          const stock = Number(it.stockDisponible) || 0;
+          const pendiente = Number(d.pendiente) || 0;
+          d.stock = stock;
+          d.atender = Math.min(pendiente, stock);
+          d.compra = Math.max(0, pendiente - stock);
+          d.estadoAtencion = stock === 0 ? 'SIN STOCK' : stock < pendiente ? 'PARCIAL' : 'CON STOCK';
+          d.seleccionado = d.atender > 0;
+        });
+
+        this.detalleTodosSinStock = this.detalle.length > 0 && this.detalle.every((d: any) => d.stock === 0);
+        this.detalleAlgunoSinStock = this.detalle.some((d: any) => d.estadoAtencion !== 'CON STOCK');
+      },
+      error: (err) => {
+        this.stockDetalleConsultando = false;
+        console.error('Error refrescando stock del detalle:', err);
+      },
+    });
+  }
+
   cerrarModalAtencion() {
     this.modalAtencionVisible = false;
   }
@@ -691,6 +739,20 @@ export class DespachoComponent implements OnInit {
    */
   async registrarComoSinStock(itemsDetalle?: any[]) {
     if (!this.selected) return;
+
+    // Guardia: no degradar a SIN_STOCK un requerimiento ya despachado por completo
+    const todoAtendido = this.selected.estados === 'DESPACHADO' ||
+      (this.detalle?.length && this.detalle.every((d: any) =>
+        Math.max(0, (Number(d.cantidad) || 0) - (Number(d.atendida) || 0)) === 0));
+    if (todoAtendido) {
+      const numReqOk = this.selected?.RequisicionNumero || this.selected?.idrequerimiento || 'N/A';
+      this.notificationService.info(
+        'Requerimiento despachado',
+        `El requerimiento ${numReqOk} ya fue despachado por completo. No se marcará como SIN STOCK.`,
+        5000
+      );
+      return;
+    }
 
     const yaEraSinStock = this.selected.estados === 'SIN_STOCK';
     const items = itemsDetalle || this.detalle || [];
@@ -1087,6 +1149,18 @@ export class DespachoComponent implements OnInit {
       return;
     }
 
+    // Si todo el detalle ya fue atendido (pendiente 0), no es SIN_STOCK: ya se despachó
+    const todoAtendido = this.detalle.every((d: any) =>
+      Math.max(0, (Number(d.cantidad) || 0) - (Number(d.atendida) || 0)) === 0);
+    if (!detalleAtendido.length && todoAtendido) {
+      this.alertService.showAlert(
+        'Aviso',
+        'Este requerimiento ya fue atendido por completo. No queda saldo pendiente.',
+        'info'
+      );
+      return;
+    }
+
     // Si no hay ítems con stock (atender > 0), registrar como SIN_STOCK directamente
     const todosItemsSinStock = this.detalle.every((d: any) => (d.atender || 0) === 0);
     if (!detalleAtendido.length && todosItemsSinStock) {
@@ -1338,7 +1412,14 @@ export class DespachoComponent implements OnInit {
 
           this.despachosService.registrarDespacho(bodyDespacho).subscribe({
             next: () => console.log('✅ Despacho registrado en BD local con estado:', estadoFinal),
-            error: err => console.error('Error registrando despacho:', err)
+            error: err => {
+              console.error('Error registrando despacho:', err);
+              this.alertService.showAlert(
+                'Advertencia',
+                `La salida NS ${resultado.NumeroDocumento} se generó en SPRING, pero no se pudo registrar el despacho en el reporte. Repórtelo a TI.`,
+                'warning'
+              );
+            }
           });
 
           /* -----------------------------------------------------
@@ -1455,6 +1536,10 @@ export class DespachoComponent implements OnInit {
           this.cerrarModalAtencion();
           this.detalle = [];
           this.selected = null;
+
+          // Refrescar stock local: la salida NS ya descontó en SPRING
+          // (89 - 10 despachados = 79), así el cache queda actualizado.
+          this.cargarStockDisponible();
 
           /* -----------------------------------------------------
            * TODO: Navegación a Compras para consolidar requerimientos
@@ -1764,7 +1849,7 @@ export class DespachoComponent implements OnInit {
    */
   async cargarStockDisponible() {
     try {
-      this.requerimientosService.obtenerReporteSaldos([{ idempresa: this.usuario.idempresa }]).subscribe(async (resp: any) => {
+      this.requerimientosService.obtenerReporteSaldos({ idempresa: this.usuario.idempresa }).subscribe(async (resp: any) => {
         if (!!resp && resp.length) {
           await this.dexieService.saveStocks(resp);
           this.stockDisponible = await this.dexieService.showStock();
@@ -1877,7 +1962,15 @@ export class DespachoComponent implements OnInit {
       const esVisible = estadosVisibles.includes(req.estados) || (req.estados || '').toString().toUpperCase().includes('DESPACHADO');
       if (esVisible || !req.estados) {
         const key = req.idrequerimiento;
-        if (!requerimientosUnicos.has(key)) {
+        const existente = requerimientosUnicos.get(key);
+        if (!existente) {
+          requerimientosUnicos.set(key, {
+            ...req,
+            detalle: req.detalle || []
+          });
+        } else if (!existente.RequisicionNumero && req.RequisicionNumero) {
+          // Preferir la copia que ya tiene N° de requisición SPRING
+          // (pueden existir filas duplicadas del mismo requerimiento en Dexie)
           requerimientosUnicos.set(key, {
             ...req,
             detalle: req.detalle || []
@@ -1913,7 +2006,15 @@ export class DespachoComponent implements OnInit {
     this.despachosService.listarDespachosRealizados({ ruc: this.usuario?.ruc })
       .subscribe({
         next: (resp: any) => {
-          const lista = Array.isArray(resp) ? resp : (resp?.data || []);
+          let lista: any[] = [];
+          if (Array.isArray(resp)) {
+            lista = resp;
+          } else if (resp?.id) {
+            // El endpoint devuelve { id: "<json>" } con el resultado del SP
+            try { lista = JSON.parse(resp.id); } catch { lista = []; }
+          } else if (resp?.data) {
+            lista = resp.data;
+          }
           this.kpiDespachados = lista.length;
         },
         error: () => { this.kpiDespachados = 0; }
@@ -1971,17 +2072,39 @@ export class DespachoComponent implements OnInit {
           }
 
           // Preparar requerimientos del backend — preservar estado local si ya existe como especial
+          // y REUTILIZAR el id de Dexie para actualizar la fila existente en vez
+          // de insertar un duplicado (la PK de la tabla es ++id autoincremental).
+          const localesPorIdReq = new Map<string, any[]>();
+          todosEnDexie.forEach((r: any) => {
+            const k = r.idrequerimiento;
+            if (!localesPorIdReq.has(k)) localesPorIdReq.set(k, []);
+            localesPorIdReq.get(k)!.push(r);
+          });
+
           const requerimientosSinId = resp.map((req: any) => {
             const { id, ...sinId } = req;
+            const locales = localesPorIdReq.get(sinId.idrequerimiento) || [];
+            const localExistente = locales[0];
+
+            // Limpiar duplicados locales del mismo requerimiento (conservar el primero)
+            if (locales.length > 1) {
+              const idsDuplicados = locales.slice(1).map((l: any) => l.id).filter((x: any) => x != null);
+              if (idsDuplicados.length) {
+                this.dexieService.requerimientos.bulkDelete(idsDuplicados).catch(() => {});
+              }
+            }
+
+            const base = localExistente ? { ...sinId, id: localExistente.id } : sinId;
+            // No perder el N° de requisición si el backend aún lo trae vacío
+            if (!base.RequisicionNumero && localExistente?.RequisicionNumero) {
+              base.RequisicionNumero = localExistente.RequisicionNumero;
+            }
             // Si ya está en Dexie con estado especial y el backend lo trae como APROBADO,
             // respetar el estado de Dexie (puede que el backend aún no haya actualizado)
-            const localExistente = todosEnDexie.find(
-              (r: any) => r.idrequerimiento === sinId.idrequerimiento
-            );
             if (localExistente && idsEspeciales.has(sinId.idrequerimiento) && sinId.estados === 'APROBADO') {
-              return { ...sinId, estados: localExistente.estados };
+              return { ...base, estados: localExistente.estados };
             }
-            return sinId;
+            return base;
           });
 
           // Guardar requerimientos usando bulkPut (merge, no borra todo)
@@ -2005,6 +2128,11 @@ export class DespachoComponent implements OnInit {
 
           console.log('✅ Requerimientos y detalles guardados correctamente');
           await this.cargarRequerimientosAprobados();
+
+          // Reintentar la sincronización si algún requerimiento aún no tiene
+          // N° de requisición: la aprobación lo escribe en BD de forma
+          // asíncrona tras migrar el requerimiento a SPRING.
+          this.programarReintentoNumeroRequisicion();
         }
       });
 
@@ -2016,6 +2144,25 @@ export class DespachoComponent implements OnInit {
         'error'
       );
     }
+  }
+
+  /**
+   * Reintenta la sincronización unas veces cuando hay requerimientos visibles
+   * sin RequisicionNumero. El número se genera al migrar a SPRING durante la
+   * aprobación y puede demorar unos segundos en grabarse en logistica_req.
+   */
+  private reintentosNumeroReq = 0;
+  private programarReintentoNumeroRequisicion() {
+    const faltanNumero = this.requerimientosAprobadosAll.some(
+      (r: any) => !r.RequisicionNumero || String(r.RequisicionNumero).trim() === ''
+    );
+    if (!faltanNumero) {
+      this.reintentosNumeroReq = 0;
+      return;
+    }
+    if (this.reintentosNumeroReq >= 5) return;
+    this.reintentosNumeroReq++;
+    setTimeout(() => this.sincronizaAprobados(), 4000);
   }
 
   // Simula carga de stock (reemplaza por llamada real al backend si tienes)
@@ -2486,12 +2633,22 @@ export class DespachoComponent implements OnInit {
       usuario: this.usuario.documentoidentidad,
       observacion: `Despacho en bloque — NS: ${numeroNS}`,
       numeroNS,
+      estado: estadoFinal,
       detalle: detalleAtendido.map((d: any) => ({
         codigo: d.codigo,
         solicitado: d.cantidad,
         despachado: d.atender
       }))
-    }).subscribe({ error: err => console.error('registrarDespacho bloque:', err) });
+    }).subscribe({
+      error: err => {
+        console.error('registrarDespacho bloque:', err);
+        this.alertService.showAlert(
+          'Advertencia',
+          `La salida NS ${numeroNS} se generó en SPRING, pero no se pudo registrar el despacho en el reporte. Repórtelo a TI.`,
+          'warning'
+        );
+      }
+    });
 
     // 5) Actualizar estado en BD Logistica
     this.despachosService.actualizarEstadoRequerimiento([{

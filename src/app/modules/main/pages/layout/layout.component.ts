@@ -1,4 +1,4 @@
-import { Component, inject, effect, untracked, computed, signal } from '@angular/core';
+import { Component, inject, effect, untracked, computed, signal, OnInit, OnDestroy } from '@angular/core';
 import { Router, RouterLink, RouterLinkActive, RouterOutlet, NavigationEnd } from '@angular/router';
 import Swal from 'sweetalert2';
 import moment from 'moment';
@@ -30,7 +30,7 @@ type AccordionGroup = 'panel' | 'config' | 'requerimientos' | 'compras' | 'almac
   templateUrl: './layout.component.html',
   styleUrl: './layout.component.scss',
 })
-export class LayoutComponent {
+export class LayoutComponent implements OnInit, OnDestroy {
   appVersion = APP_VERSION;
   appInfo = APP_INFO;
   fechaHoy: string = '';
@@ -40,6 +40,7 @@ export class LayoutComponent {
   isOnline: boolean = true;
   contadorNotificaciones: number = 0;
   private ultimaNotificacion: number = 0;
+  private timerNotificaciones: ReturnType<typeof setTimeout> | null = null;
 
   // Signal del rol para que los computed se recalculen cuando el usuario se cargue
   rolSignal = signal<string>('');
@@ -185,10 +186,8 @@ export class LayoutComponent {
     // Cargar notificaciones al iniciar
     await this.cargarNotificaciones();
 
-    // Actualizar cada 60 segundos
-    setInterval(async () => {
-      await this.cargarNotificaciones();
-    }, 60000);
+    // Actualizar según intervalo configurado (NOTIF_POLL_SEGUNDOS)
+    this.programarVerificacionNotificaciones();
 
     // Forzar recarga fresca para el rol actual (evita usar caché de sesión anterior)
     this.layoutConfig.invalidar();
@@ -429,6 +428,29 @@ export class LayoutComponent {
 
   getDate() {
     return moment(new Date()).format('YYYY-MM-DD');
+  }
+
+  /**
+   * Loop auto-reprogramable para el badge de notificaciones.
+   * Relee la config cacheada en cada ciclo para aplicar cambios del
+   * parámetro NOTIF_POLL_SEGUNDOS sin recargar la app.
+   */
+  private programarVerificacionNotificaciones() {
+    if (this.timerNotificaciones) {
+      clearTimeout(this.timerNotificaciones);
+    }
+    const pollSegundos = this.notificacionApi.configActual?.pollSegundos ?? 60;
+    this.timerNotificaciones = setTimeout(async () => {
+      await this.cargarNotificaciones();
+      this.programarVerificacionNotificaciones();
+    }, Math.max(pollSegundos * 1000, 10000));
+  }
+
+  ngOnDestroy() {
+    if (this.timerNotificaciones) {
+      clearTimeout(this.timerNotificaciones);
+      this.timerNotificaciones = null;
+    }
   }
 
   async cargarNotificaciones() {

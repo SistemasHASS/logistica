@@ -24,6 +24,7 @@
               <th>Descripción</th>
               <th>Cantidad</th>
               <th>UM</th>
+              <th>Almacén</th>
               <th *ngIf="mostrarColumnaStock()">Stock</th>
               <th *ngIf="mostrarColumnaTurno()">Turno</th>
               <th>CECO</th>
@@ -71,6 +72,20 @@
 
               <td>
                 <input class="form-control form-control-sm" [(ngModel)]="row.unidadMedida" placeholder="UM" />
+              </td>
+
+              <td>
+                <select
+                  class="form-select form-select-sm"
+                  [class.is-invalid]="tieneError(row, 'Almacén')"
+                  [(ngModel)]="row.idalmacen"
+                  (change)="onAlmacenChange(row)">
+                  <option value="">--</option>
+                  <option *ngFor="let a of almacenes" [value]="a.idalmacen">{{ a.almacen }}</option>
+                </select>
+                <div *ngIf="tieneError(row, 'Almacén')" class="invalid-feedback d-block">
+                  {{ getMensajeError(row, 'Almacén') }}
+                </div>
               </td>
 
               <td *ngIf="mostrarColumnaStock()">

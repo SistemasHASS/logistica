@@ -103,6 +103,7 @@
                 <th style="min-width:120px" pSortableColumn="numeroRequisicion">N° Requisición</th>
                 <!-- <th style="min-width:120px" pSortableColumn="idrequerimiento">ID Requerimiento</th> -->
                 <th style="min-width:120px" pSortableColumn="fechaDespacho">Fecha Despacho</th>
+                <th style="min-width:160px" pSortableColumn="empresa">Empresa</th>
                 <th style="min-width:100px" pSortableColumn="almacen">Almacén</th>
                 <th style="min-width:150px" pSortableColumn="usuario">Usuario</th>
                 <th style="min-width:100px" pSortableColumn="estado">Estado</th>
@@ -117,6 +118,7 @@
                 <td>{{ c.numeroRequisicion }}</td>
                 <!-- <td>{{ c.idrequerimiento | numeroRequerimiento : c.numeroRequisicion }}</td> -->
                 <td>{{ c.fechaDespacho | date: 'dd/MM/yyyy HH:mm' }}</td>
+                <td>{{ c.empresa || c.ruc }}</td>
                 <td>{{ c.almacen }}</td>
                 <td>{{ c.usuario }}</td>
                 <td>

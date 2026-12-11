@@ -24,6 +24,8 @@ export class ModalCargaMasivaComponent {
   @Input() cecos: any[] = [];
   // Lista de activos fijos para corrección en tabla
   @Input() activosFijosFiltrados: any[] = [];
+  // Lista de almacenes de la empresa logueada para corrección en tabla
+  @Input() almacenes: any[] = [];
   // Tipo de requerimiento (COMPRA/CONSUMO/TRANSFERENCIA) para determinar campos requeridos
   @Input() tipoRequerimiento: string = '';
 
@@ -32,6 +34,8 @@ export class ModalCargaMasivaComponent {
   @Output() guardarEvt = new EventEmitter<void>();
   @Output() validarFilaEvt = new EventEmitter<any>();
   @Output() lineasCambiadasEvt = new EventEmitter<any[]>();
+  // Emite el idalmacen elegido en la columna Almacén (el padre lo propaga a todas las filas)
+  @Output() almacenChangeEvt = new EventEmitter<string>();
 
   // Cierra el modal sin guardar
   cerrar() {
@@ -46,6 +50,14 @@ export class ModalCargaMasivaComponent {
   // Emite la fila al padre para que la revalide
   onValidarFila(row: any) {
     this.validarFilaEvt.emit(row);
+  }
+
+  // Cambio de almacén en una fila: sincroniza el texto y emite al padre
+  // (el almacén es único por requerimiento y el padre lo propaga a todas las filas)
+  onAlmacenChange(row: any) {
+    const alm = this.almacenes.find((a: any) => a.idalmacen == row.idalmacen);
+    row.almacen = alm?.almacen ?? '';
+    this.almacenChangeEvt.emit(row.idalmacen);
   }
 
   // Retorna true si la fila tiene error en el campo indicado

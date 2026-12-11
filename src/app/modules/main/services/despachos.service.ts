@@ -53,10 +53,11 @@ export class DespachosService {
    * @returns Observable con resultado del registro
    */
   registrarDespacho(body: {
-    idrequerimiento: number;
+    idrequerimiento: number | string;
     usuario: string;
     observacion?: string;
     numeroNS: string;
+    estado?: string;
     detalle: { codigo: string; solicitado: number; despachado: number }[];
   }): Observable<any> {
     return this.http.post(`${this.baseUrl}/api/logistica/registrar-despacho`, body);

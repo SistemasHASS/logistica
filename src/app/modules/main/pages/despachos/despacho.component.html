@@ -410,13 +410,22 @@
     </div>
 
     <div class="modal-body">
-      <!-- Banner SIN STOCK: cuando estado es SIN_STOCK o todos los ítems sin stock -->
-      <div *ngIf="selected?.estados === 'SIN_STOCK' || detalleTodosSinStock"
+      <!-- Banner SIN STOCK: solo cuando los ítems realmente están sin stock -->
+      <div *ngIf="detalleTodosSinStock && !stockDetalleConsultando"
         class="alert alert-danger d-flex align-items-center gap-2 mb-3 py-2" role="alert">
         <i class="bx bx-error-circle fs-5"></i>
         <div>
           <strong>Sin Stock Disponible</strong> — Ningún ítem tiene stock en almacén.
           Al registrar la atención quedará como SIN STOCK hasta que haya disponibilidad.
+        </div>
+      </div>
+      <!-- Banner SIN STOCK recuperado: el req quedó marcado SIN_STOCK pero ya hay stock -->
+      <div *ngIf="selected?.estados === 'SIN_STOCK' && !detalleTodosSinStock"
+        class="alert alert-info d-flex align-items-center gap-2 mb-3 py-2" role="alert">
+        <i class="bx bx-info-circle fs-5"></i>
+        <div>
+          <strong>Stock recuperado</strong> — Este requerimiento estaba marcado como SIN STOCK,
+          pero hay stock disponible. Registre la atención para despacharlo.
         </div>
       </div>
       <!-- Banner STOCK PARCIAL -->
