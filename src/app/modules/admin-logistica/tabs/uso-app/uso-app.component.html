@@ -1,0 +1,164 @@
+<div class="uso-app-container">
+  <div class="d-flex justify-content-between align-items-center mb-4">
+    <h4 class="m-0 fw-bold">Uso del App por Usuario</h4>
+  </div>
+
+  <!-- Filtros -->
+  <div class="card mb-4">
+    <div class="card-body">
+      <div class="row g-3">
+        <div class="col-md-3">
+          <label class="form-label">Empresa</label>
+          <select class="form-select" [(ngModel)]="filtroRuc">
+            <option value="">Todas</option>
+            @for (e of empresas(); track e.ruc) {
+              <option [value]="e.ruc">{{ e.razonSocial || e.nombre || e.ruc }}</option>
+            }
+          </select>
+        </div>
+        <div class="col-md-2">
+          <label class="form-label">Fecha Inicio</label>
+          <p-datepicker
+            [(ngModel)]="fechaInicio"
+            [showIcon]="true"
+            inputStyleClass="form-control"
+            dateFormat="dd/mm/yy"
+          ></p-datepicker>
+        </div>
+        <div class="col-md-2">
+          <label class="form-label">Fecha Fin</label>
+          <p-datepicker
+            [(ngModel)]="fechaFin"
+            [showIcon]="true"
+            inputStyleClass="form-control"
+            dateFormat="dd/mm/yy"
+          ></p-datepicker>
+        </div>
+        <div class="col-md-3">
+          <label class="form-label">Buscar</label>
+          <input type="text" class="form-control" [(ngModel)]="filtroTxt" placeholder="DNI, nombre, área o rol...">
+        </div>
+        <div class="col-md-2 d-flex align-items-end">
+          <div class="form-check">
+            <input class="form-check-input" type="checkbox" id="chkActividad" [(ngModel)]="soloActividad" (change)="buscar()">
+            <label class="form-check-label" for="chkActividad">Solo con actividad</label>
+          </div>
+        </div>
+      </div>
+      <div class="row mt-3">
+        <div class="col-12 text-end">
+          <button class="btn btn-primary" (click)="buscar()">
+            <i class="bx bx-search me-2"></i>Buscar
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Resumen -->
+  <div class="row g-3 mb-4">
+    <div class="col-6 col-md-3">
+      <div class="card stat-card">
+        <div class="card-body">
+          <span class="stat-label">Usuarios con actividad</span>
+          <span class="stat-value">{{ resumen.usuariosActivos }}<small class="text-muted stat-sub">/ {{ resumen.usuariosTotal }}</small></span>
+        </div>
+      </div>
+    </div>
+    <div class="col-6 col-md-3">
+      <div class="card stat-card">
+        <div class="card-body">
+          <span class="stat-label">Req. Consumo</span>
+          <span class="stat-value text-success">{{ resumen.consumo }}</span>
+        </div>
+      </div>
+    </div>
+    <div class="col-6 col-md-3">
+      <div class="card stat-card">
+        <div class="card-body">
+          <span class="stat-label">Req. Compra</span>
+          <span class="stat-value text-primary">{{ resumen.compra }}</span>
+        </div>
+      </div>
+    </div>
+    <div class="col-6 col-md-3">
+      <div class="card stat-card">
+        <div class="card-body">
+          <span class="stat-label">Req. Servicio</span>
+          <span class="stat-value text-warning">{{ resumen.servicio }}</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  @if (error()) {
+    <div class="alert alert-danger">{{ error() }}</div>
+  }
+
+  <!-- Tabla -->
+  <div class="card">
+    <div class="card-body p-0">
+      <p-table
+        [value]="filtrados"
+        [loading]="loading()"
+        [paginator]="true"
+        [rows]="25"
+        [showCurrentPageReport]="true"
+        [rowsPerPageOptions]="[10, 25, 50, 100]"
+        styleClass="p-datatable-sm"
+      >
+        <ng-template pTemplate="header">
+          <tr>
+            <th>Usuario</th>
+            <th>Rol</th>
+            <th>Área</th>
+            <th>Empresa(s)</th>
+            <th class="text-center">Consumo</th>
+            <th class="text-center">Compra</th>
+            <th class="text-center">Servicio</th>
+            <th class="text-center">Total</th>
+            <th>Última actividad</th>
+          </tr>
+        </ng-template>
+        <ng-template pTemplate="body" let-r>
+          <tr [class.table-row-inactivo]="r.total === 0">
+            <td>
+              <div class="fw-semibold">{{ r.nombre }}</div>
+              <small class="text-muted">{{ r.dni }}</small>
+            </td>
+            <td>
+              @if (r.rol) {
+                <p-tag [value]="r.rol" severity="info"></p-tag>
+              } @else {
+                <span class="text-muted">—</span>
+              }
+            </td>
+            <td>{{ r.area || '—' }}</td>
+            <td><small>{{ r.empresas || r.rucUsuario || '—' }}</small></td>
+            <td class="text-center">
+              <p-tag [value]="r.consumo" [severity]="r.consumo > 0 ? 'success' : 'secondary'"></p-tag>
+            </td>
+            <td class="text-center">
+              <p-tag [value]="r.compra" [severity]="r.compra > 0 ? 'info' : 'secondary'"></p-tag>
+            </td>
+            <td class="text-center">
+              <p-tag [value]="r.servicio" [severity]="r.servicio > 0 ? 'warn' : 'secondary'"></p-tag>
+            </td>
+            <td class="text-center fw-bold">{{ r.total }}</td>
+            <td><small class="text-muted">{{ r.ultimaActividad || '—' }}</small></td>
+          </tr>
+        </ng-template>
+        <ng-template pTemplate="emptymessage">
+          <tr>
+            <td colspan="9" class="text-center py-4">
+              <div class="empty-state">
+                <i class="bx bx-user-x text-muted" style="font-size: 48px;"></i>
+                <p class="text-muted mt-2">No se encontraron usuarios con los filtros seleccionados</p>
+              </div>
+            </td>
+          </tr>
+        </ng-template>
+      </p-table>
+    </div>
+  </div>
+</div>
