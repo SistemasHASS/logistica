@@ -112,6 +112,10 @@ export const adminLogisticaRoutes: Routes = [
         loadComponent: () => import('./tabs/accesos-reportes/accesos-reportes.component').then(m => m.AccesosReportesComponent)
       },
       {
+        path: 'uso-app',
+        loadComponent: () => import('./tabs/uso-app/uso-app.component').then(m => m.UsoAppComponent)
+      },
+      {
         path: 'mantenimiento',
         loadComponent: () => import('./tabs/mantenimiento/mantenimiento.component').then(m => m.MantenimientoComponent)
       },
