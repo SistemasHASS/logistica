@@ -212,6 +212,8 @@ export interface Labor {
   idlabor: string;
   ceco: string;
   labor: string;
+  idcultivo?: string;
+  conturno?: string;
   estado: number;
 }
 

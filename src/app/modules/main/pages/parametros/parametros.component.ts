@@ -519,12 +519,34 @@ export class ParametrosComponent implements OnInit {
     return (v ?? '').toString().trim();
   }
 
+  // Filtra labores por CECO + cultivo + turno (conturno) del contexto actual.
+  // get-labores no filtra por empresa: el payload trae idcultivo y conturno
+  // por fila, asi que sin este filtro el mismo CECO arrastra labores
+  // duplicadas de otros cultivos/empresas y de otros turnos.
+  private filtrarLaboresPorContexto(labores: Labor[], ceco?: string): Labor[] {
+    const cecoSel = this.norm(ceco ?? this.configuracion.idceco);
+    const cultivoSel = this.norm(this.configuracion.idcultivo);
+    const turno = this.filteredTurnos.find(
+      (t: any) => t.codTurno === this.configuracion.idturno
+    );
+    const conturnoSel = this.norm(turno?.conturno);
+
+    const vistos = new Set<string>();
+    return labores.filter((x: Labor) => {
+      if (this.norm(x.ceco) !== cecoSel) return false;
+      if (cultivoSel && this.norm(x.idcultivo) !== cultivoSel) return false;
+      if (conturnoSel && !this.norm(x.conturno).includes(conturnoSel)) return false;
+      const key = this.norm(x.idlabor);
+      if (vistos.has(key)) return false;
+      vistos.add(key);
+      return true;
+    });
+  }
+
   async filtrarLaboresInicio() {
     if (this.configuracion.idceco) {
       const labores = await this.dexieService.showLabores();
-      this.filteredLabores = labores.filter(
-        (x: Labor) => this.norm(x.ceco) === this.norm(this.configuracion.idceco)
-      );
+      this.filteredLabores = this.filtrarLaboresPorContexto(labores);
     }
   }
 
@@ -1078,9 +1100,7 @@ export class ParametrosComponent implements OnInit {
     }
 
     if (this.configuracion.idceco) {
-      this.filteredLabores = this.labores.filter(
-        (x: Labor) => this.norm(x.ceco) === this.norm(this.configuracion.idceco)
-      );
+      this.filteredLabores = this.filtrarLaboresPorContexto(this.labores);
     }
 
     if (this.configuracion.idceco && this.configuracion.idlabor) {
@@ -1356,9 +1376,7 @@ export class ParametrosComponent implements OnInit {
         
         // Filtrar labores que pertenecen al CECO seleccionado
         const labores = await this.dexieService.showLabores();
-        this.filteredLabores = labores.filter(
-          (x: Labor) => this.norm(x.ceco) === this.norm(this.configuracion.idceco)
-        );
+        this.filteredLabores = this.filtrarLaboresPorContexto(labores);
         
         console.log('📊 Labores filtradas por CECO:', this.filteredLabores.length);
         
@@ -1396,10 +1414,7 @@ export class ParametrosComponent implements OnInit {
           }
           const labores = await this.dexieService.showLabores();
           console.log('labores: ',labores);
-          this.filteredLabores = labores.filter(
-            // (x: Labor) => x.ceco == this.configuracion.idceco
-            (x: Labor) => this.norm(x.ceco) === this.norm(ceco.costcenter)
-          );
+          this.filteredLabores = this.filtrarLaboresPorContexto(labores, ceco.costcenter);
           console.log('filtro de labores: ', this.filteredLabores);
         }
       }
