@@ -27,6 +27,7 @@ export class UsuarioAreaComponent implements OnInit {
 
   usuarios = signal<UsuarioPorArea[]>([]);
   areas = signal<Area[]>([]);
+  areasLoaded = signal(false);
   subAreas = signal<SubArea[]>([]);
   roles = this.usuarioAreaSvc.getRolesDisponibles();
   loading = signal(false);
@@ -88,11 +89,16 @@ export class UsuarioAreaComponent implements OnInit {
   }
 
   cargarAreas() {
+    this.areasLoaded.set(false);
     this.areasSvc.listarAreas(this.rucSeleccionado()).subscribe({
       next: (res) => {
         this.areas.set(Array.isArray(res) ? res : res?.resultado || []);
+        this.areasLoaded.set(true);
       },
-      error: () => alert('Error al cargar áreas')
+      error: () => {
+        this.areasLoaded.set(true);
+        alert('Error al cargar áreas');
+      }
     });
   }
 

@@ -146,7 +146,12 @@
             <td colspan="8" class="text-center py-4">
               <div class="empty-state">
                 <i class="bx bx-user-x text-muted" style="font-size: 48px;"></i>
-                <p class="text-muted mt-2">No hay usuarios asignados a áreas</p>
+                @if (areasLoaded() && areas().length === 0) {
+                  <p class="text-muted mt-2 mb-0">Esta empresa aún no tiene áreas configuradas</p>
+                  <small class="text-muted">Configura las áreas primero para poder asignar usuarios</small>
+                } @else {
+                  <p class="text-muted mt-2">No hay usuarios asignados a áreas</p>
+                }
               </div>
             </td>
           </tr>
