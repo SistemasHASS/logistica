@@ -417,6 +417,8 @@ export class DespachoComponent implements OnInit {
   selected: any = null;
   modalAtencionVisible = false;
   displayDetalle = false;
+  /** Bloquea el botón Registrar Atención mientras se genera la NS (anti doble-clic). */
+  procesandoAtencion = false;
   detalleTodosSinStock = false;
   detalleAlgunoSinStock = false;
   kpiDespachados = 0;
@@ -686,11 +688,26 @@ export class DespachoComponent implements OnInit {
     return [...new Set(detalle.map(d => d.proyecto))];
   }
 
-  verDetalle(r: any) {
+  async verDetalle(r: any) {
     this.selected = r;
     this.detalle  = r.detalle || [];
     this.modalAtencionVisible = true;
     this.displayDetalle = true;
+
+    // Fusionar 'atendida' real desde la tabla detalles de Dexie:
+    // el detalle embebido del requerimiento queda desactualizado
+    // cuando se despacha en la misma sesión (postDespachoExitoso
+    // actualiza la tabla detalles, no el embebido).
+    try {
+      const detallesLocal = await this.dexieService.detalles
+        .where('idrequerimiento').equals(r.idrequerimiento).toArray();
+      for (const d of this.detalle) {
+        const local = detallesLocal.find((x: any) => x.codigo === d.codigo);
+        d.atendida = Math.max(Number(d.atendida) || 0, Number(local?.atendida) || 0);
+      }
+    } catch (e) {
+      console.error('No se pudo fusionar atendida local:', e);
+    }
 
     // Calcular stock con datos en memoria (sincrónico)
     this.detalle.forEach((d: any) => {
@@ -1163,6 +1180,7 @@ export class DespachoComponent implements OnInit {
   // }
 
   async registrarAtencion() {
+    if (this.procesandoAtencion) return;
     if (!this.detalle || !this.detalle.length) {
       this.alertService.showAlert(
         'Aviso',
@@ -1281,6 +1299,7 @@ export class DespachoComponent implements OnInit {
     }
 
     try {
+      this.procesandoAtencion = true;
       this.alertService.mostrarModalCarga();
 
       /* ---------------------------------------------------------
@@ -1337,6 +1356,7 @@ export class DespachoComponent implements OnInit {
        * --------------------------------------------------------- */
       this.despachosService.generarSalidaNS(body).subscribe({
         next: async (response: any) => {
+          this.procesandoAtencion = false;
           this.alertService.cerrarModalCarga();
 
           // Manejar respuesta como array o como objeto con propiedad resultado
@@ -1423,6 +1443,14 @@ export class DespachoComponent implements OnInit {
             .first();
 
           if (requerimiento) {
+            // Actualizar atendida del detalle embebido para que el
+            // pendiente no vuelva a mostrarse completo en esta sesión
+            if (Array.isArray(requerimiento.detalle)) {
+              for (const d of detalleAtendido) {
+                const emb = requerimiento.detalle.find((x: any) => x.codigo === d.codigo);
+                if (emb) (emb as any).atendida = (Number(emb.atendida) || 0) + (Number(d.atender) || 0);
+              }
+            }
             // Calcular estado real: DESPACHADO solo si TODOS los items están atendidos en su totalidad
             const todosAtendidos = this.detalle.every((d: any) => {
               const totalAtendidoNuevo = (Number(d.atendida) || 0) +
@@ -1461,7 +1489,19 @@ export class DespachoComponent implements OnInit {
           };
 
           this.despachosService.registrarDespacho(bodyDespacho).subscribe({
-            next: () => console.log('✅ Despacho registrado en BD local con estado:', estadoFinal),
+            next: (respReg: any) => {
+              const reg = Array.isArray(respReg) ? respReg[0] : (respReg?.resultado ?? respReg);
+              if (reg?.success === 1 || reg?.success === true) {
+                console.log('✅ Despacho registrado en BD local con estado:', estadoFinal);
+              } else {
+                console.error('registrarDespacho rechazó el registro:', respReg);
+                this.alertService.showAlert(
+                  'Advertencia',
+                  `La salida NS ${resultado.NumeroDocumento} se generó en SPRING, pero el despacho no se registró en el reporte (${reg?.message || 'respuesta inválida'}). Repórtelo a TI.`,
+                  'warning'
+                );
+              }
+            },
             error: err => {
               console.error('Error registrando despacho:', err);
               this.alertService.showAlert(
@@ -1609,6 +1649,7 @@ export class DespachoComponent implements OnInit {
         },
 
         error: err => {
+          this.procesandoAtencion = false;
           console.error('Error al generar salida NS:', err);
           this.alertService.cerrarModalCarga();
           this.alertService.showAlert(
@@ -1619,6 +1660,7 @@ export class DespachoComponent implements OnInit {
         }
       });
     } catch (error) {
+      this.procesandoAtencion = false;
       console.error('Error en registrarAtencion:', error);
       this.alertService.cerrarModalCarga();
       this.alertService.showAlert(
@@ -2030,6 +2072,28 @@ export class DespachoComponent implements OnInit {
     });
 
     this.requerimientosAprobadosAll = Array.from(requerimientosUnicos.values());
+
+    // Fusionar 'atendida' real desde la tabla detalles de Dexie hacia el
+    // detalle embebido (los reqs DESPACHADO ya no vuelven del backend y
+    // conservan el atendida viejo → el pendiente saldría completo y
+    // permitiría generar NS duplicadas).
+    try {
+      const detallesLocal = await this.dexieService.detalles.toArray();
+      const atendidaMap = new Map<string, number>();
+      for (const det of detallesLocal) {
+        atendidaMap.set(`${det.idrequerimiento}|${det.codigo}`, Number(det.atendida) || 0);
+      }
+      for (const req of this.requerimientosAprobadosAll) {
+        if (!Array.isArray(req?.detalle)) continue;
+        for (const d of req.detalle) {
+          const local = atendidaMap.get(`${req.idrequerimiento}|${d.codigo}`) || 0;
+          d.atendida = Math.max(Number(d.atendida) || 0, local);
+        }
+      }
+    } catch (e) {
+      console.error('No se pudo fusionar atendida local:', e);
+    }
+
     this.requerimientosAprobadosAll.forEach((r: any) => this.enriquecerFilaDespacho(r));
 
     // Ordenar por fecha de aprobación (más reciente primero)
@@ -2568,7 +2632,9 @@ export class DespachoComponent implements OnInit {
 
   /** Indica si un requerimiento puede ser seleccionado para el bloque masivo. */
   puedeSeleccionarse(r: any): boolean {
-    return r?.estados !== 'SIN_STOCK';
+    const est = (r?.estados || '').toString().toUpperCase();
+    // SIN_STOCK se omite; DESPACHADO/COMPLETO no se puede re-despachar
+    return est !== 'SIN_STOCK' && !est.includes('DESPACHADO') && est !== 'ATENCION_COMPLETA';
   }
 
   /** Limpia la selección masiva actual. */
@@ -2661,12 +2727,27 @@ export class DespachoComponent implements OnInit {
     const estadoFinal: 'DESPACHADO' | 'ATENCION_PARCIAL' =
       todosAtendidos ? 'DESPACHADO' : 'ATENCION_PARCIAL';
 
-    // 3) Actualizar requerimiento en Dexie
+    // 3) Actualizar requerimiento en Dexie (estado + atendida embebida;
+    //    sin esto el pendiente se recalcula como si nada se hubiera
+    //    despachado y permite generar NS duplicadas)
     const reqDexie = await this.dexieService.requerimientos
       .where('idrequerimiento').equals(req.idrequerimiento).first();
     if (reqDexie) {
+      if (Array.isArray(reqDexie.detalle)) {
+        for (const d of detalleAtendido) {
+          const emb = reqDexie.detalle.find((x: any) => x.codigo === d.codigo);
+          if (emb) (emb as any).atendida = (Number(emb.atendida) || 0) + (Number(d.atender) || 0);
+        }
+      }
       reqDexie.estados = estadoFinal;
       await this.dexieService.requerimientos.put(reqDexie);
+    }
+    // Reflejar también en el objeto en memoria
+    if (Array.isArray(req.detalle)) {
+      for (const d of detalleAtendido) {
+        const emb = req.detalle.find((x: any) => x.codigo === d.codigo);
+        if (emb) emb.atendida = (Number(emb.atendida) || 0) + (Number(d.atender) || 0);
+      }
     }
 
     // 4) Registrar despacho en BD Logistica
@@ -2682,6 +2763,17 @@ export class DespachoComponent implements OnInit {
         despachado: d.atender
       }))
     }).subscribe({
+      next: (respReg: any) => {
+        const reg = Array.isArray(respReg) ? respReg[0] : (respReg?.resultado ?? respReg);
+        if (!(reg?.success === 1 || reg?.success === true)) {
+          console.error('registrarDespacho bloque rechazó el registro:', respReg);
+          this.alertService.showAlert(
+            'Advertencia',
+            `La salida NS ${numeroNS} se generó en SPRING, pero el despacho no se registró en el reporte (${reg?.message || 'respuesta inválida'}). Repórtelo a TI.`,
+            'warning'
+          );
+        }
+      },
       error: err => {
         console.error('registrarDespacho bloque:', err);
         this.alertService.showAlert(
@@ -2707,9 +2799,9 @@ export class DespachoComponent implements OnInit {
    * Solo despacha los selectedRows que NO sean SIN_STOCK.
    */
   async despacharEnBloque(): Promise<void> {
-    // 1) Separar omitidos (SIN_STOCK) de los procesables
-    const omitidos  = this.selectedRows.filter(r => r?.estados === 'SIN_STOCK');
-    const procesables = this.selectedRows.filter(r => r?.estados !== 'SIN_STOCK');
+    // 1) Separar omitidos (SIN_STOCK o ya DESPACHADO) de los procesables
+    const omitidos  = this.selectedRows.filter(r => !this.puedeSeleccionarse(r));
+    const procesables = this.selectedRows.filter(r => this.puedeSeleccionarse(r));
 
     if (!procesables.length) {
       this.alertService.showAlert(

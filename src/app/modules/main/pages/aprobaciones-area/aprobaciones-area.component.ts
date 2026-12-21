@@ -1879,15 +1879,22 @@ export class AprobacionesAreaComponent implements OnInit {
                 String(l.id) === itemLaborValor
               );
               const itemLoteProduccion = itemLabor?.idlabor ?? (itemLaborValor || itemCentroCosto);
-              
+
+              // ✅ Unidad de medida desde la maestra: item → unidadCodigo,
+              // commodity → unidadporDefecto. Fallback: valor del detalle.
+              const itemUnidad =
+                (tipoReq === 'ITEM'
+                  ? this.itemsFiltered.find((i) => i.item === d.codigo)?.unidadCodigo
+                  : this.subcommodities.find((sc) => sc.commodity === d.codigo)?.unidadporDefecto) ||
+                d.unidadMedida || d.unidadmedida || d.um || 'UND';
+
               return {
                 Secuencia: index + 1,
                 // ✅ Corregido: Usar tipoReq para decidir Item/Commodity
                 Item: tipoReq === 'ITEM' ? d.codigo : null,
                 Commodity: tipoReq !== 'ITEM' ? d.codigo : null,
                 Condicion: '0',
-                // Temporal: debería buscar unidad en una lista de items
-                UnidadCodigo: 'UND',
+                UnidadCodigo: itemUnidad,
                 // ✅ Corregido: Descripción según tipo
                 Descripcion:
                   tipoReq === 'ITEM'

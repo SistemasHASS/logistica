@@ -2095,13 +2095,18 @@ export class RequerimientosItemService {
             const ceco = cecos.find((c: any) => c.localname === d.ceco || c.idceco === d.ceco);
             const labor = this.maestras.labores?.find((l: any) => l.labor === d.labor);
             const itemCcostodestino = labor?.idlabor ?? (ceco?.costcenter || '');
+            const itemMaestra = (this.maestras.items || []).find(
+              (i: any) => i.codigo === d.codigo || i.item === d.codigo,
+            );
             return {
               Secuencia: index + 1,
               TipoDetalle: 'ITEM',
               Item: d.codigo,
               Commodity: null,
               Condicion: '0',
-              UnidadCodigo: d.unidadmedida || 'UND',
+              UnidadCodigo:
+                d.unidadMedida || d.unidadmedida ||
+                itemMaestra?.um || itemMaestra?.unidadCodigo || 'UND',
               Descripcion: d.producto || d.descripcion || '',
               ComprasAlmacenFlag: 'A',
               RedefinidoFlag: 'N',

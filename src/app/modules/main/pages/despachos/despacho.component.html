@@ -247,8 +247,8 @@
           <tr [class.fila-seleccionada]="selectedRows.includes(c)"
               [class.fila-sin-stock-bloqueada]="c.estados === 'SIN_STOCK'">
             <td>
-              <p-tableCheckbox [value]="c" [disabled]="c.estados === 'SIN_STOCK'"
-                               [title]="c.estados === 'SIN_STOCK' ? 'Sin stock — no se puede despachar' : ''">
+              <p-tableCheckbox [value]="c" [disabled]="!puedeSeleccionarse(c)"
+                               [title]="!puedeSeleccionarse(c) ? 'Sin stock o ya despachado — no se puede despachar' : ''">
               </p-tableCheckbox>
             </td>
             <td class="fw-semibold">{{ i + 1 }}</td>
@@ -494,7 +494,10 @@
 
     <div class="modal-footer">
       <button type="button" class="btn btn-accion-secundaria" (click)="cerrarModalAtencion()">Cerrar</button>
-      <button type="button" class="btn btn-accion-primaria ms-2" (click)="registrarAtencion()">Registrar Atención</button>
+      <button type="button" class="btn btn-accion-primaria ms-2" (click)="registrarAtencion()"
+        [disabled]="procesandoAtencion || !detalle.length || (selected?.estados || '').toString().toUpperCase().includes('DESPACHADO')">
+        {{ procesandoAtencion ? 'Procesando...' : 'Registrar Atención' }}
+      </button>
     </div>
 
   </div>
