@@ -417,6 +417,8 @@ export class DespachoComponent implements OnInit {
   selected: any = null;
   modalAtencionVisible = false;
   displayDetalle = false;
+  /** Bloquea el botón Registrar Atención mientras se genera la NS (anti doble-clic). */
+  procesandoAtencion = false;
   detalleTodosSinStock = false;
   detalleAlgunoSinStock = false;
   kpiDespachados = 0;
@@ -1217,6 +1219,7 @@ export class DespachoComponent implements OnInit {
   // }
 
   async registrarAtencion() {
+    if (this.procesandoAtencion) return;
     if (!this.detalle || !this.detalle.length) {
       this.alertService.showAlert(
         'Aviso',
@@ -1349,6 +1352,7 @@ export class DespachoComponent implements OnInit {
     }
 
     try {
+      this.procesandoAtencion = true;
       this.alertService.mostrarModalCarga();
 
       /* ---------------------------------------------------------
@@ -1405,6 +1409,7 @@ export class DespachoComponent implements OnInit {
        * --------------------------------------------------------- */
       this.despachosService.generarSalidaNS(body).subscribe({
         next: async (response: any) => {
+          this.procesandoAtencion = false;
           this.alertService.cerrarModalCarga();
 
           // Manejar respuesta como array o como objeto con propiedad resultado
@@ -1551,7 +1556,19 @@ export class DespachoComponent implements OnInit {
           this.kpiDespachados = this.despachosRealizados.length;
 
           this.despachosService.registrarDespacho(bodyDespacho).subscribe({
-            next: () => console.log('✅ Despacho registrado en BD local con estado:', estadoFinal),
+            next: (respReg: any) => {
+              const reg = Array.isArray(respReg) ? respReg[0] : (respReg?.resultado ?? respReg);
+              if (reg?.success === 1 || reg?.success === true) {
+                console.log('✅ Despacho registrado en BD local con estado:', estadoFinal);
+              } else {
+                console.error('registrarDespacho rechazó el registro:', respReg);
+                this.alertService.showAlert(
+                  'Advertencia',
+                  `La salida NS ${resultado.NumeroDocumento} se generó en SPRING, pero el despacho no se registró en el reporte (${reg?.message || 'respuesta inválida'}). Repórtelo a TI.`,
+                  'warning'
+                );
+              }
+            },
             error: err => {
               console.error('Error registrando despacho:', err);
               this.alertService.showAlert(
@@ -1699,6 +1716,7 @@ export class DespachoComponent implements OnInit {
         },
 
         error: err => {
+          this.procesandoAtencion = false;
           console.error('Error al generar salida NS:', err);
           this.alertService.cerrarModalCarga();
           this.alertService.showAlert(
@@ -1709,6 +1727,7 @@ export class DespachoComponent implements OnInit {
         }
       });
     } catch (error) {
+      this.procesandoAtencion = false;
       console.error('Error en registrarAtencion:', error);
       this.alertService.cerrarModalCarga();
       this.alertService.showAlert(
@@ -2658,7 +2677,9 @@ export class DespachoComponent implements OnInit {
 
   /** Indica si un requerimiento puede ser seleccionado para el bloque masivo. */
   puedeSeleccionarse(r: any): boolean {
-    return r?.estados !== 'SIN_STOCK';
+    const est = (r?.estados || '').toString().toUpperCase();
+    // SIN_STOCK se omite; DESPACHADO/COMPLETO no se puede re-despachar
+    return est !== 'SIN_STOCK' && !est.includes('DESPACHADO') && est !== 'ATENCION_COMPLETA';
   }
 
   /** Limpia la selección masiva actual. */
@@ -2792,6 +2813,17 @@ export class DespachoComponent implements OnInit {
         despachado: d.atender
       }))
     }).subscribe({
+      next: (respReg: any) => {
+        const reg = Array.isArray(respReg) ? respReg[0] : (respReg?.resultado ?? respReg);
+        if (!(reg?.success === 1 || reg?.success === true)) {
+          console.error('registrarDespacho bloque rechazó el registro:', respReg);
+          this.alertService.showAlert(
+            'Advertencia',
+            `La salida NS ${numeroNS} se generó en SPRING, pero el despacho no se registró en el reporte (${reg?.message || 'respuesta inválida'}). Repórtelo a TI.`,
+            'warning'
+          );
+        }
+      },
       error: err => {
         console.error('registrarDespacho bloque:', err);
         this.alertService.showAlert(
@@ -2817,14 +2849,14 @@ export class DespachoComponent implements OnInit {
    * Solo despacha los selectedRows que NO sean SIN_STOCK.
    */
   async despacharEnBloque(): Promise<void> {
-    // 1) Separar omitidos (SIN_STOCK) de los procesables
-    const omitidos  = this.selectedRows.filter(r => r?.estados === 'SIN_STOCK');
-    const procesables = this.selectedRows.filter(r => r?.estados !== 'SIN_STOCK');
+    // 1) Separar omitidos (SIN_STOCK o ya DESPACHADO) de los procesables
+    const omitidos  = this.selectedRows.filter(r => !this.puedeSeleccionarse(r));
+    const procesables = this.selectedRows.filter(r => this.puedeSeleccionarse(r));
 
     if (!procesables.length) {
       this.alertService.showAlert(
         'Sin requerimientos válidos',
-        'Todos los seleccionados están en SIN STOCK y serán omitidos.',
+        'Todos los seleccionados están en SIN STOCK o ya despachados, y serán omitidos.',
         'warning'
       );
       return;
