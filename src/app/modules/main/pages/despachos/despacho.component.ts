@@ -105,14 +105,58 @@ export class DespachoComponent implements OnInit {
   modalKpiItems: any[] = [];
 
   abrirModalKpi(estado: string, titulo: string) {
+    this.modalKpiTitulo = titulo;
+    this.modalKpiVisible = true;
+
+    // Los despachados no están en Dexie: se consultan al backend (listar-despachos)
+    if (estado === 'DESPACHADO') {
+      this.modalKpiItems = this.despachosRealizados.map(d => this.mapearDespachoKpi(d));
+      this.despachosService.listarDespachosRealizados({ ruc: this.usuario?.ruc }).subscribe({
+        next: (resp: any) => {
+          this.despachosRealizados = this.extraerListaDespachos(resp);
+          this.kpiDespachados = this.despachosRealizados.length;
+          this.modalKpiItems = this.despachosRealizados.map(d => this.mapearDespachoKpi(d));
+        },
+        error: () => {}
+      });
+      return;
+    }
+
     this.modalKpiItems = (this.requerimientosAprobadosAll || []).filter((r: any) => {
       if (estado === 'APROBADO') return r?.estados === 'APROBADO' || !r?.estados;
-      if (estado === 'DESPACHADO') return (r?.estados || '').toString().toUpperCase().includes('DESPACHADO');
       if (estado === 'TOTAL') return true;
       return r?.estados === estado;
     });
-    this.modalKpiTitulo = titulo;
-    this.modalKpiVisible = true;
+  }
+
+  /** Normaliza la respuesta de listar-despachos (array directo o { id: "<json>" }). */
+  private extraerListaDespachos(resp: any): any[] {
+    if (Array.isArray(resp)) return resp;
+    if (resp?.id) {
+      try { return JSON.parse(resp.id); } catch { return []; }
+    }
+    if (resp?.data) return resp.data;
+    return [];
+  }
+
+  /** Adapta un despacho del SP LOGISTICA_ListarDespachos al formato que usa el modal KPI. */
+  private mapearDespachoKpi(d: any): any {
+    let detalle = d?.detalle || [];
+    if (typeof detalle === 'string') {
+      try { detalle = JSON.parse(detalle); } catch { detalle = []; }
+    }
+    const fila: any = {
+      ...d,
+      RequisicionNumero: d.numeroRequisicion || d.RequisicionNumero || d.numeroNS || '-',
+      fechaAprobacion: d.fechaDespacho || d.fecha,
+      usuarioregistra: d.usuario,
+      idalmacen: d.almacen || d.idalmacen,
+      idarea: d.idarea || d.area,
+      estados: d.estado || 'DESPACHADO',
+      detalle
+    };
+    fila.nombreCreador = this.obtenerNombreUsuario(fila);
+    return fila;
   }
 
   cerrarModalKpi() {
@@ -122,7 +166,11 @@ export class DespachoComponent implements OnInit {
 
   abrirDesdeKpi(req: any) {
     this.cerrarModalKpi();
-    setTimeout(() => this.verDetalle(req), 150);
+    // Si la fila viene del listado de despachos (backend), resolver el requerimiento real en Dexie
+    const real = (this.requerimientosAprobadosAll || []).find(
+      (r: any) => r.idrequerimiento == req.idrequerimiento
+    ) || req;
+    setTimeout(() => this.verDetalle(real), 150);
   }
 
   /** KPI: requerimientos pendientes de atención (estado APROBADO). */
@@ -372,6 +420,8 @@ export class DespachoComponent implements OnInit {
   detalleTodosSinStock = false;
   detalleAlgunoSinStock = false;
   kpiDespachados = 0;
+  /** Lista de despachos realizados (del SP listar-despachos); alimenta el KPI y su modal. */
+  despachosRealizados: any[] = [];
 
   // ── Selección masiva ──────────────────────────────────────────────────────
   selectedRows: any[] = [];
@@ -2006,16 +2056,8 @@ export class DespachoComponent implements OnInit {
     this.despachosService.listarDespachosRealizados({ ruc: this.usuario?.ruc })
       .subscribe({
         next: (resp: any) => {
-          let lista: any[] = [];
-          if (Array.isArray(resp)) {
-            lista = resp;
-          } else if (resp?.id) {
-            // El endpoint devuelve { id: "<json>" } con el resultado del SP
-            try { lista = JSON.parse(resp.id); } catch { lista = []; }
-          } else if (resp?.data) {
-            lista = resp.data;
-          }
-          this.kpiDespachados = lista.length;
+          this.despachosRealizados = this.extraerListaDespachos(resp);
+          this.kpiDespachados = this.despachosRealizados.length;
         },
         error: () => { this.kpiDespachados = 0; }
       });
