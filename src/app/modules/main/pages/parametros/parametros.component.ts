@@ -519,6 +519,20 @@ export class ParametrosComponent implements OnInit {
     return (v ?? '').toString().trim();
   }
 
+  // get-cecos devuelve una fila por cada (costcenter x cultivo) y hasta una
+  // por conturno, asi que el mismo CECO llega repetido. Como el dropdown usa
+  // 'costcenter' como valueField, se deduplica por ese campo para no mostrar
+  // el mismo nombre varias veces.
+  private dedupCecos(cecos: Ceco[]): Ceco[] {
+    const vistos = new Set<string>();
+    return cecos.filter((c) => {
+      const key = this.norm(c.costcenter);
+      if (vistos.has(key)) return false;
+      vistos.add(key);
+      return true;
+    });
+  }
+
   // Filtra labores por CECO + cultivo + turno (conturno) del contexto actual.
   // get-labores no filtra por empresa: el payload trae idcultivo y conturno
   // por fila, asi que sin este filtro el mismo CECO arrastra labores
@@ -645,9 +659,9 @@ export class ParametrosComponent implements OnInit {
       }
       
       // Filtrar CECOs por cultivo
-      this.filteredCecos = this.cecos.filter(
+      this.filteredCecos = this.dedupCecos(this.cecos.filter(
         (ceco: Ceco) => this.norm(ceco.idcultivo) === this.norm(this.configuracion.idcultivo)
-      );
+      ));
       
       console.log('🔄 CECOs filtrados por cultivo:', this.filteredCecos.length);
       
@@ -1082,18 +1096,21 @@ export class ParametrosComponent implements OnInit {
       (x: Turno) => this.norm(x.idcultivo) === this.norm(this.configuracion.idcultivo)
     );
 
-    const cecosPorCultivo = this.cecos.filter(
+    const cecosPorCultivo = this.dedupCecos(this.cecos.filter(
       (x: Ceco) => this.norm(x.idcultivo) === this.norm(this.configuracion.idcultivo)
-    );
+    ));
 
     const turno = this.filteredTurnos.find(
       (t: any) => t.codTurno === this.configuracion.idturno
     );
     const conturnoSel = this.norm(turno?.conturno);
     if (turno && this.configuracion.idturno && conturnoSel) {
-      const porTurno = this.cecos.filter((x: Ceco) =>
+      // Mantener el filtro por cultivo: conturno se repite entre cultivos
+      // (casi todos usan "0") y sin el cultivo entran CECOs de otros cultivos.
+      const porTurno = this.dedupCecos(this.cecos.filter((x: Ceco) =>
+        this.norm(x.idcultivo) === this.norm(this.configuracion.idcultivo) &&
         this.norm(x.conturno).includes(conturnoSel)
-      );
+      ));
       this.filteredCecos = porTurno.length ? porTurno : cecosPorCultivo;
     } else {
       this.filteredCecos = cecosPorCultivo;
@@ -1293,9 +1310,9 @@ export class ParametrosComponent implements OnInit {
         await this.cargarCecosPorCultivo();
       } else {
         // Para CONSUMO y TRANSFERENCIA: cargar CECOs según cultivo
-        this.filteredCecos = this.cecos.filter(
+        this.filteredCecos = this.dedupCecos(this.cecos.filter(
           (x: Ceco) => this.norm(x.idcultivo) === this.norm(this.configuracion.idcultivo)
-        );
+        ));
       }
 
       console.log('✅ Turnos cargados:', this.filteredTurnos.length);
@@ -1314,18 +1331,11 @@ export class ParametrosComponent implements OnInit {
     }
 
     if (this.configuracion.idcultivo) {
-      // Para COMPRA: ya se cargaron CECOs por cultivo en onCultivoChange()
-      if (this.configuracion.idTipoItem !== 'COMPRA') {
-        // Para CONSUMO y TRANSFERENCIA: lógica original
-        this.filteredCecos = this.cecos.filter(
-          (x: Ceco) => this.norm(x.idcultivo) === this.norm(this.configuracion.idcultivo)
-        );
-      } else {
-        // Para COMPRA: reponer el filtro por cultivo (filteredCecos se limpió arriba)
-        this.filteredCecos = this.cecos.filter(
-          (x: Ceco) => this.norm(x.idcultivo) === this.norm(this.configuracion.idcultivo)
-        );
-      }
+      // El CECO siempre depende del cultivo seleccionado (COMPRA, CONSUMO
+      // y TRANSFERENCIA usan el mismo filtro base).
+      this.filteredCecos = this.dedupCecos(this.cecos.filter(
+        (x: Ceco) => this.norm(x.idcultivo) === this.norm(this.configuracion.idcultivo)
+      ));
     }
 
     const turno = this.filteredTurnos.find(
@@ -1334,10 +1344,12 @@ export class ParametrosComponent implements OnInit {
 
     const conturnoSel = this.norm(turno?.conturno);
     if (turno && this.configuracion.idturno && conturnoSel) {
-      // Para CONSUMO y TRANSFERENCIA: filtrar CECOs por turno
-      const cecosPorTurno = this.cecos.filter((x: Ceco) =>
+      // Para CONSUMO y TRANSFERENCIA: filtrar CECOs por turno sin perder
+      // el filtro por cultivo (conturno se repite entre cultivos).
+      const cecosPorTurno = this.dedupCecos(this.cecos.filter((x: Ceco) =>
+        this.norm(x.idcultivo) === this.norm(this.configuracion.idcultivo) &&
         this.norm(x.conturno).includes(conturnoSel)
-      );
+      ));
       
       // Si hay CECOs que coinciden con el turno, usarlos
       // Si no, mantener los CECOs filtrados por cultivo (para CONSUMO)
@@ -1725,9 +1737,9 @@ export class ParametrosComponent implements OnInit {
         );
         
         // 2. Cargar CECOs según cultivo (para CONSUMO también se filtran por cultivo)
-        this.filteredCecos = this.cecos.filter(
+        this.filteredCecos = this.dedupCecos(this.cecos.filter(
           (x: Ceco) => this.norm(x.idcultivo) === this.norm(this.configuracion.idcultivo)
-        );
+        ));
         
         console.log('✅ Turnos para CONSUMO:', this.filteredTurnos.length);
         console.log('✅ CECOs para CONSUMO:', this.filteredCecos.length);
@@ -1757,9 +1769,9 @@ export class ParametrosComponent implements OnInit {
 
       // Cargar CECOs según cultivo (igual que CONSUMO)
       if (this.configuracion.idcultivo) {
-        this.filteredCecos = this.cecos.filter(
+        this.filteredCecos = this.dedupCecos(this.cecos.filter(
           (x: Ceco) => this.norm(x.idcultivo) === this.norm(this.configuracion.idcultivo)
-        );
+        ));
       }
 
       // Si hay CECO guardado, recargar labores
