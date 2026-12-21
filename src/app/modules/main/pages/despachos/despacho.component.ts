@@ -695,10 +695,11 @@ export class DespachoComponent implements OnInit {
     // Calcular stock con datos en memoria (sincrónico)
     this.detalle.forEach((d: any) => {
       const solicitada = Number(d.cantidad) || 0;
-      const atendida   = Number(d.atendida) || 0;
+      const atendida   = this.atendidaReal(r.idrequerimiento, d.codigo, d.atendida);
       const pendiente  = Math.max(0, solicitada - atendida);
       const stock      = this.obtenerStock(d.codigo, r.idalmacen);
       const atender    = Math.min(pendiente, stock);
+      d.atendida       = atendida;
       d.stock          = stock;
       d.pendiente      = pendiente;
       d.atender        = atender;
@@ -715,6 +716,7 @@ export class DespachoComponent implements OnInit {
     // la atención (LOGISTICA_ValidarStockItems). El cache local puede no cubrir
     // el almacén del requerimiento (filtro por CompaniaSocio).
     this.refrescarStockDetalle(r);
+    this.refrescarAtendidasBackend(r);
 
     // Notificación toast en esquina superior derecha
     const numReq = r.RequisicionNumero || r.idrequerimiento || 'N/A';
@@ -778,6 +780,58 @@ export class DespachoComponent implements OnInit {
 
   cerrarModalAtencion() {
     this.modalAtencionVisible = false;
+  }
+
+  /**
+   * Cantidad realmente atendida de un ítem: el mayor entre lo que dice el
+   * detalle local (Dexie) y lo acumulado en los despachos registrados en BD
+   * (`despachosRealizados` ← SP LOGISTICA_ListarDespachos). Evita re-despachar
+   * cuando el cache local está desactualizado.
+   */
+  private atendidaReal(idrequerimiento: any, codigo: string, atendidaLocal: any): number {
+    let acumulada = 0;
+    for (const d of this.despachosRealizados || []) {
+      if (String(d?.idrequerimiento) !== String(idrequerimiento)) continue;
+      let det = d?.detalle || [];
+      if (typeof det === 'string') {
+        try { det = JSON.parse(det); } catch { det = []; }
+      }
+      for (const item of det || []) {
+        if (String(item?.codigo) === String(codigo)) {
+          acumulada += Number(item?.cantidadDespachada ?? item?.despachado) || 0;
+        }
+      }
+    }
+    return Math.max(Number(atendidaLocal) || 0, acumulada);
+  }
+
+  /**
+   * Refresca `despachosRealizados` desde el backend al abrir el detalle y
+   * recalcula atendida/pendiente/atender de cada ítem. Cubre el caso de
+   * despachos hechos por otro usuario o en otra sesión.
+   */
+  private refrescarAtendidasBackend(r: any) {
+    this.despachosService.listarDespachosRealizados({ ruc: this.usuario?.ruc }).subscribe({
+      next: (resp: any) => {
+        this.despachosRealizados = this.extraerListaDespachos(resp);
+        this.kpiDespachados = this.despachosRealizados.length;
+        if (this.selected !== r) return; // el usuario ya abrió otro requerimiento
+        this.detalle.forEach((d: any) => {
+          const atendida = this.atendidaReal(r.idrequerimiento, d.codigo, d.atendida);
+          const pendiente = Math.max(0, (Number(d.cantidad) || 0) - atendida);
+          const stock = Number(d.stock) || 0;
+          d.atendida = atendida;
+          d.pendiente = pendiente;
+          d.atender = Math.min(pendiente, stock);
+          d.compra = Math.max(0, pendiente - stock);
+          d.estadoAtencion = stock === 0 ? 'SIN STOCK' : stock < pendiente ? 'PARCIAL' : 'CON STOCK';
+          d.seleccionado = d.atender > 0;
+        });
+        this.detalleTodosSinStock = this.detalle.length > 0 && this.detalle.every((d: any) => d.stock === 0);
+        this.detalleAlgunoSinStock = this.detalle.some((d: any) => d.estadoAtencion !== 'CON STOCK');
+      },
+      error: () => {}
+    });
   }
 
   /**
@@ -1172,6 +1226,20 @@ export class DespachoComponent implements OnInit {
       return;
     }
 
+    // 🔹 Anti re-despacho: refrescar despachos registrados en BD y recalcular
+    // el pendiente real (otro usuario pudo haber despachado en otra sesión)
+    try {
+      const respDesp: any = await firstValueFrom(
+        this.despachosService.listarDespachosRealizados({ ruc: this.usuario?.ruc })
+      );
+      this.despachosRealizados = this.extraerListaDespachos(respDesp);
+      this.kpiDespachados = this.despachosRealizados.length;
+      this.detalle.forEach((d: any) => {
+        d.atendida = this.atendidaReal(this.selected?.idrequerimiento, d.codigo, d.atendida);
+        d.pendiente = Math.max(0, (Number(d.cantidad) || 0) - d.atendida);
+      });
+    } catch { /* si falla la consulta se continúa con los datos locales */ }
+
     // 🔹 Filtrar SOLO las líneas marcadas con check Y con cantidad > 0
     const detalleAtendido = this.detalle.filter(
       (d: any) => d.seleccionado && (d.atender || 0) > 0
@@ -1430,6 +1498,12 @@ export class DespachoComponent implements OnInit {
               return totalAtendidoNuevo >= (Number(d.cantidad) || 0);
             });
             requerimiento.estados = todosAtendidos ? 'DESPACHADO' : 'ATENCION_PARCIAL';
+            // Actualizar atendida en el detalle EMBEBIDO (es lo que lee verDetalle;
+            // la tabla 'detalles' de Dexie ya no se usa como fuente)
+            for (const d of detalleAtendido) {
+              const emb = (requerimiento.detalle || []).find((x: any) => x.codigo === d.codigo);
+              if (emb) emb.atendida = ((Number(emb.atendida) || 0) + (Number(d.atender) || 0)) as any;
+            }
             await this.dexieService.requerimientos.put(requerimiento);
           }
 
@@ -1459,6 +1533,22 @@ export class DespachoComponent implements OnInit {
               pendiente: Math.max(0, (Number(d.cantidad) || 0) - (Number(d.atendida) || 0) - (d.atender || 0))
             }))
           };
+
+          // Reflejar el despacho en la lista local (fuente de atendidaReal)
+          this.despachosRealizados = [
+            ...this.despachosRealizados,
+            {
+              idrequerimiento: this.selected.idrequerimiento,
+              numeroNS: resultado.NumeroDocumento,
+              fechaDespacho: new Date(),
+              estado: estadoFinal,
+              detalle: detalleAtendido.map(d => ({
+                codigo: d.codigo,
+                cantidadDespachada: d.atender
+              }))
+            }
+          ];
+          this.kpiDespachados = this.despachosRealizados.length;
 
           this.despachosService.registrarDespacho(bodyDespacho).subscribe({
             next: () => console.log('✅ Despacho registrado en BD local con estado:', estadoFinal),
@@ -2039,9 +2129,8 @@ export class DespachoComponent implements OnInit {
       return fechaB - fechaA; // Descendente (más reciente primero)
     });
 
-    // inicialmente se muestra todo
-    this.requerimientosAprobados = [...this.requerimientosAprobadosAll];
-    this.totalRegistros = this.requerimientosAprobados.length;
+    // La tabla solo muestra pendientes (los despachados van al KPI modal)
+    this.aplicarFiltros();
     this.loading = false;
     console.log('Requerimientos aprobados únicos:', this.requerimientosAprobados);
 
@@ -2096,7 +2185,8 @@ export class DespachoComponent implements OnInit {
           const todosEnDexie = await this.dexieService.requerimientos.toArray();
           const idsEspeciales = new Set(
             todosEnDexie
-              .filter((r: any) => ['SIN_STOCK', 'ATENCION_PARCIAL'].includes(r.estados))
+              .filter((r: any) => ['SIN_STOCK', 'ATENCION_PARCIAL', 'ATENCION_COMPLETA'].includes(r.estados)
+                || (r.estados || '').toString().toUpperCase().includes('DESPACHADO'))
               .map((r: any) => r.idrequerimiento)
           );
 
@@ -2588,7 +2678,7 @@ export class DespachoComponent implements OnInit {
   private construirBodyDespacho(req: any): any[] | null {
     const detalle = (req.detalle || []).map((d: any) => {
       const solicitada = Number(d.cantidad) || 0;
-      const atendida   = Number(d.atendida)  || 0;
+      const atendida   = this.atendidaReal(req.idrequerimiento, d.codigo, d.atendida);
       const pendiente  = Math.max(0, solicitada - atendida);
       const stock      = this.obtenerStock(d.codigo, req.idalmacen || '');
       const atender    = Math.min(pendiente, stock);
@@ -2654,20 +2744,40 @@ export class DespachoComponent implements OnInit {
     // 2) Calcular estado final
     const allDetalle = req.detalle || [];
     const todosAtendidos = allDetalle.every((d: any) => {
-      const totalNuevo = (Number(d.atendida) || 0) +
+      const totalNuevo = this.atendidaReal(req.idrequerimiento, d.codigo, d.atendida) +
         (detalleAtendido.find((x: any) => x.codigo === d.codigo)?.atender || 0);
       return totalNuevo >= (Number(d.cantidad) || 0);
     });
     const estadoFinal: 'DESPACHADO' | 'ATENCION_PARCIAL' =
       todosAtendidos ? 'DESPACHADO' : 'ATENCION_PARCIAL';
 
-    // 3) Actualizar requerimiento en Dexie
+    // 3) Actualizar requerimiento en Dexie (estado + atendida en detalle embebido)
     const reqDexie = await this.dexieService.requerimientos
       .where('idrequerimiento').equals(req.idrequerimiento).first();
     if (reqDexie) {
       reqDexie.estados = estadoFinal;
+      for (const d of detalleAtendido) {
+        const emb = (reqDexie.detalle || []).find((x: any) => x.codigo === d.codigo);
+        if (emb) emb.atendida = ((Number(emb.atendida) || 0) + (Number(d.atender) || 0)) as any;
+      }
       await this.dexieService.requerimientos.put(reqDexie);
     }
+
+    // 3b) Reflejar el despacho en la lista local (fuente de atendidaReal)
+    this.despachosRealizados = [
+      ...this.despachosRealizados,
+      {
+        idrequerimiento: req.idrequerimiento,
+        numeroNS,
+        fechaDespacho: new Date(),
+        estado: estadoFinal,
+        detalle: detalleAtendido.map((d: any) => ({
+          codigo: d.codigo,
+          cantidadDespachada: d.atender
+        }))
+      }
+    ];
+    this.kpiDespachados = this.despachosRealizados.length;
 
     // 4) Registrar despacho en BD Logistica
     this.despachosService.registrarDespacho({
@@ -2762,7 +2872,8 @@ export class DespachoComponent implements OnInit {
         // Calcular detalleAtendido para post-proceso
         const detalleAtendido = (req.detalle || [])
           .map((d: any) => {
-            const pendiente = Math.max(0, (Number(d.cantidad) || 0) - (Number(d.atendida) || 0));
+            const atendida  = this.atendidaReal(req.idrequerimiento, d.codigo, d.atendida);
+            const pendiente = Math.max(0, (Number(d.cantidad) || 0) - atendida);
             const stock     = this.obtenerStock(d.codigo, req.idalmacen || '');
             return { ...d, stock, pendiente, atender: Math.min(pendiente, stock) };
           })
