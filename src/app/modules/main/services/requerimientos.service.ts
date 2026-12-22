@@ -193,6 +193,19 @@ export class RequerimientosService {
     }
   }
 
+  /**
+   * Actualiza campos del requerimiento (estados, idalmacen, idalmacendestino).
+   * Solo se modifican los campos enviados (SP tolera parciales).
+   */
+  actualizarDatosRequerimiento(body: any): Observable<any> {
+    const url = `${this.baseUrl}/api/logistica/actualizar-estado-requerimiento`;
+    try {
+      return this.http.post<any>(url, body);
+    } catch (error: any) {
+      throw new Error(error.error?.message || 'Error al actualizar requerimiento');
+    }
+  }
+
   validarStockItems(idalmacen: string, items: any[]): Observable<any> {
     const url = `${this.baseUrl}/api/logistica/validar-stock-items`;
     try {
