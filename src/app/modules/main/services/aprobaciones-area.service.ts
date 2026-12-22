@@ -178,6 +178,26 @@ export class AprobacionesAreaService {
   }
 
   /**
+   * Rectifica la cantidad de un ítem de un requerimiento ya APROBADO
+   * y migrado a SPRING (actualiza logistica_dreq y
+   * WH_RequisicionDetalle.CantidadPedida con auditoría).
+   * accion CONSULTAR: estado de cada línea + historial de ajustes.
+   * accion RECTIFICAR: aplica el cambio (motivo obligatorio).
+   */
+  rectificarCantidadDetalleRequerimiento(data: {
+    accion: 'CONSULTAR' | 'RECTIFICAR';
+    idrequerimiento: string;
+    documentoidentidad: string;
+    ruc: string;
+    iddetalle?: number | string | null;
+    codigo?: string;
+    cantidad?: number;
+    motivo?: string;
+  }): Observable<any> {
+    return this.http.post(`${this.baseUrl}/api/logistica/rectificar-cantidad-detalle-requerimiento`, data);
+  }
+
+  /**
    * Aprueba o rechaza un requerimiento en el flujo por área
    */
   aprobarRequerimientoArea(data: {

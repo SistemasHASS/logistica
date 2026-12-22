@@ -195,6 +195,10 @@ export class RequerimientosActivoFijoService {
       this.alertService.showAlert('Atención', 'Debes ingresar una glosa antes de guardar.', 'warning');
       return;
     }
+    if (!this.detallesActivoFijo || this.detallesActivoFijo.length === 0) {
+      this.alertService.showAlert('Atención', 'Debes agregar al menos una línea de detalle antes de guardar.', 'warning');
+      return;
+    }
     try {
       this.alertService.mostrarModalCarga();
       const almacenObj = this.maestras.almacenes.find((a) => a.idalmacen == this.maestras.almacenSeleccionado);
@@ -292,10 +296,16 @@ export class RequerimientosActivoFijoService {
   }
 
   async sincronizarPendientes() {
-    const pendientes = await this.dexieService.requerimientosActivoFijo
+    const todosPendientes = await this.dexieService.requerimientosActivoFijo
       .filter((r) => r.estado === 0 || (r as any).modificado === 1).toArray();
+    // Requerimientos sin líneas de detalle no se envían:
+    // el SP solo registraría la cabecera en logistica_req
+    const omitidos = todosPendientes.filter((r: any) => !(r.detalleActivoFijo || []).length);
+    const pendientes = todosPendientes.filter((r: any) => !omitidos.includes(r));
     if (pendientes.length === 0) {
-      this.alertService.showAlert('Información', 'No hay requerimientos pendientes por sincronizar', 'info');
+      this.alertService.showAlert('Información', omitidos.length
+        ? 'No hay requerimientos válidos por sincronizar (omitidos por no tener líneas de detalle)'
+        : 'No hay requerimientos pendientes por sincronizar', 'info');
       return;
     }
     const confirmar = await this.alertService.showConfirm('Confirmación', `Se sincronizarán ${pendientes.length} requerimientos ¿Desea continuar?`, 'warning');
@@ -327,8 +337,10 @@ export class RequerimientosActivoFijoService {
       if (idsOk.length) {
         await this.dexieService.requerimientosActivoFijo.where('idrequerimiento').anyOf(idsOk).modify({ estado: 1 });
       }
-      this.alertService.showAlert(idsConError.length ? 'Sincronización parcial' : 'Éxito',
-        idsConError.length ? `Sincronizados ${idsOk.length}, con error ${idsConError.length}` : 'Todos sincronizados', idsConError.length ? 'warning' : 'success');
+      this.alertService.showAlert(idsConError.length || omitidos.length ? 'Sincronización parcial' : 'Éxito',
+        (idsConError.length ? `Sincronizados ${idsOk.length}, con error ${idsConError.length}` : 'Todos sincronizados') +
+        (omitidos.length ? `. Omitidos ${omitidos.length} sin líneas de detalle.` : ''),
+        idsConError.length || omitidos.length ? 'warning' : 'success');
       await this.cargar();
     } catch {
       this.alertService.showAlertError('Error', 'No se pudo conectar con el servidor');
@@ -425,10 +437,16 @@ export class RequerimientosActivoFijoService {
   }
 
   async sincronizarRequerimiento() {
-    const pendientes = await this.dexieService.requerimientosActivoFijo
+    const todosPendientes = await this.dexieService.requerimientosActivoFijo
       .filter((r) => (r.estado === 0 || (r as any).modificado === 1) && r.estado !== 1).toArray();
+    // Requerimientos sin líneas de detalle no se envían:
+    // el SP solo registraría la cabecera en logistica_req
+    const omitidos = todosPendientes.filter((r: any) => !(r.detalleActivoFijo || []).length);
+    const pendientes = todosPendientes.filter((r: any) => !omitidos.includes(r));
     if (pendientes.length === 0) {
-      this.alertService.showAlert('Información', 'No hay requerimientos pendientes por sincronizar', 'info');
+      this.alertService.showAlert('Información', omitidos.length
+        ? 'No hay requerimientos válidos por sincronizar (omitidos por no tener líneas de detalle)'
+        : 'No hay requerimientos pendientes por sincronizar', 'info');
       return;
     }
     const confirmacion = await this.alertService.showConfirm('Confirmación', `¿Desea enviar ${pendientes.length} requerimiento(s) pendiente(s)?`, 'warning');
@@ -448,7 +466,10 @@ export class RequerimientosActivoFijoService {
     this.requerimientosService.registrarRequerimientos(payload).subscribe({
       next: async (resp) => {
         if (Array.isArray(resp) && resp[0]?.errorgeneral === 0) {
-          this.alertService.showAlert('Éxito', `${pendientes.length} requerimiento(s) sincronizado(s) correctamente`, 'success');
+          this.alertService.showAlert(omitidos.length ? 'Sincronización parcial' : 'Éxito',
+            `${pendientes.length} requerimiento(s) sincronizado(s) correctamente` +
+            (omitidos.length ? `. Omitidos ${omitidos.length} sin líneas de detalle.` : ''),
+            omitidos.length ? 'warning' : 'success');
           const ids = pendientes.map((p) => p.id!);
           await Promise.all(ids.map((id) => this.dexieService.requerimientosActivoFijo.update(id, { estado: 1, modificado: 0 })));
           await this.cargar();

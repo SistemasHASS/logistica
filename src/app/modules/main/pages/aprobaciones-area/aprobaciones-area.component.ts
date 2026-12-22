@@ -1638,6 +1638,25 @@ export class AprobacionesAreaComponent implements OnInit {
         }
       }
 
+      // Si el requerimiento venía sin almacén, persistir el resuelto en
+      // logistica_req para que el despacho valide stock con el mismo almacén
+      // que se envía a SPRING (evita falso SIN STOCK)
+      if (!String(requerimientoCompleto.idalmacen || '').trim() && almacenCodigo) {
+        try {
+          await firstValueFrom(
+            this.requerimientosService.actualizarDatosRequerimiento([{
+              idrequerimiento: requerimientoCompleto.idrequerimiento
+                || req.idrequerimiento || req.idRequerimiento,
+              idalmacen: almacenCodigo,
+              usuario: this.usuario.documentoidentidad,
+            }])
+          );
+          requerimientoCompleto.idalmacen = almacenCodigo;
+        } catch (e) {
+          console.warn('No se pudo persistir el almacén del requerimiento:', e);
+        }
+      }
+
       // ✅ Corregido: Obtener código del CECO y AFE del proyecto antes de construir el JSON
       const first = requerimientoCompleto.detalles?.[0];
       
@@ -1937,6 +1956,8 @@ export class AprobacionesAreaComponent implements OnInit {
                 // Partida presupuestal (opcional) → WH_RequisicionDetalle
                 PartidaPresupuestal: d.subpresupuesto != null ? String(d.subpresupuesto).padStart(4, '0') : null,
                 Partida: d.partida || null,
+                // Activo fijo → WH_RequisicionDetalle.Activo
+                Activo: d.activofijo || d.activoFijo || null,
                 origen: origenapp,
               };
             }
@@ -2551,6 +2572,200 @@ export class AprobacionesAreaComponent implements OnInit {
     this.prepararMaestrasSPRING()
       .then(() => this.cargarMaestraServicios())
       .then(() => this.normalizarDescripcionesServicio(requerimiento));
+    this.cargarRectificacionDetalle(requerimiento);
+  }
+
+  // =============================================
+  // RECTIFICACIÓN DE CANTIDAD POST-APROBACIÓN
+  // =============================================
+
+  rectificacionInfo: any = null;
+  ajustesDetalleRectificacion: any[] = [];
+  cargandoRectificacion = false;
+
+  /**
+   * Consulta al backend el estado de despacho de cada línea del
+   * requerimiento aprobado y el historial de ajustes. Marca cada
+   * línea local con despachado / recibidaSpring / estadoSpring /
+   * rectificable para habilitar la edición cuando corresponda.
+   */
+  private async cargarRectificacionDetalle(requerimiento: any) {
+    this.rectificacionInfo = null;
+    this.ajustesDetalleRectificacion = [];
+    const estado = (requerimiento?.estado || requerimiento?.estados || '')
+      .toString()
+      .toUpperCase();
+    if (estado !== 'APROBADO' || !this.usuario) return;
+
+    this.cargandoRectificacion = true;
+    try {
+      const response = await this.aprobacionesAreaService
+        .rectificarCantidadDetalleRequerimiento({
+          accion: 'CONSULTAR',
+          idrequerimiento: String(
+            requerimiento.idrequerimiento ?? requerimiento.idRequerimiento ?? '',
+          ),
+          documentoidentidad: this.usuario.documentoidentidad,
+          ruc: this.usuario.ruc,
+        })
+        .toPromise();
+
+      const info = Array.isArray(response) ? response[0] : response;
+      if (!info || !(info.success === true || info.success === 1)) return;
+      this.rectificacionInfo = info;
+      this.ajustesDetalleRectificacion = Array.isArray(info.ajustes)
+        ? info.ajustes
+        : [];
+
+      const lineas: any[] = Array.isArray(info.detalle) ? info.detalle : [];
+      const porId = new Map(lineas.map((l) => [Number(l.id), l]));
+      const porCodigo = new Map<string, any[]>();
+      lineas.forEach((l) => {
+        const key = String(l.codigo ?? '').trim();
+        if (!porCodigo.has(key)) porCodigo.set(key, []);
+        porCodigo.get(key)!.push(l);
+      });
+
+      const dets: any[] = requerimiento.detalles || requerimiento.detalle || [];
+      dets.forEach((d: any) => {
+        const linea =
+          porId.get(Number(d.id ?? d.iddetalle)) ??
+          porCodigo.get(String(d.codigo ?? '').trim())?.shift();
+        if (!linea) return;
+        d._dreqId = linea.id;
+        d.despachado = Number(linea.despachado) || 0;
+        d.recibidaSpring = Number(linea.recibidaSpring) || 0;
+        d.estadoSpring = linea.estadoSpring || '';
+        d.rectificable = linea.rectificable === true || linea.rectificable === 1;
+        if (d.cantidadRectEdit === undefined) d.cantidadRectEdit = d.cantidad;
+      });
+    } catch (e) {
+      console.warn('No se pudo consultar estado de rectificación:', e);
+    } finally {
+      this.cargandoRectificacion = false;
+    }
+  }
+
+  /** La línea puede rectificarse si el req está aprobado, el usuario
+   *  tiene permiso (jefe de área del req o APLOGIST) y la línea SPRING
+   *  no está despachada por completo. */
+  puedeRectificarLinea(det: any): boolean {
+    return (
+      (this.rectificacionInfo?.puedeRectificar === true ||
+        this.rectificacionInfo?.puedeRectificar === 1) &&
+      det?.rectificable === true
+    );
+  }
+
+  minCantidadRectificable(det: any): number {
+    return Math.max(Number(det?.despachado) || 0, Number(det?.recibidaSpring) || 0) || 0;
+  }
+
+  cantidadRectificacionModificada(det: any): boolean {
+    if (!det) return false;
+    if (det.cantidadRectEdit === undefined) det.cantidadRectEdit = det.cantidad;
+    const actual = Number(det.cantidadRectEdit);
+    return Number.isFinite(actual) && actual !== Number(det.cantidad);
+  }
+
+  async rectificarCantidadDetalle(det: any) {
+    if (!this.puedeRectificarLinea(det) || det._guardandoCantidad) return;
+
+    const revertir = () => { det.cantidadRectEdit = det.cantidad; };
+
+    const nueva = Number(det.cantidadRectEdit);
+    if (!Number.isFinite(nueva) || nueva <= 0) {
+      Swal.fire('Advertencia', 'La cantidad debe ser un número mayor a 0', 'warning');
+      revertir();
+      return;
+    }
+    const anterior = Number(det.cantidad);
+    if (nueva === anterior) return;
+
+    const piso = this.minCantidadRectificable(det);
+    if (nueva < piso) {
+      Swal.fire(
+        'Advertencia',
+        `La cantidad no puede ser menor a lo ya despachado (${piso})`,
+        'warning',
+      );
+      revertir();
+      return;
+    }
+
+    const reqNum =
+      this.rectificacionInfo?.requisicionNumero ||
+      this.requerimientoDetalle?.RequisicionNumero ||
+      '';
+    const { value: motivo } = await Swal.fire({
+      icon: 'question',
+      title: 'Rectificar cantidad (requerimiento aprobado)',
+      html:
+        `Ítem <b>${det.codigo || ''}</b>: ${anterior} &rarr; <b>${nueva}</b><br>` +
+        `<small>Se actualizará <b>WH_RequisicionDetalle.CantidadPedida</b>` +
+        `${reqNum ? ' de la requisición <b>' + reqNum + '</b>' : ''} en SPRING</small>`,
+      input: 'textarea',
+      inputLabel: 'Motivo del ajuste (obligatorio)',
+      inputPlaceholder: 'Ej: cantidad mal digitada por el solicitante',
+      showCancelButton: true,
+      confirmButtonText: 'Rectificar',
+      cancelButtonText: 'Cancelar',
+      inputValidator: (v) =>
+        !v || !v.trim() ? 'Debe ingresar el motivo del ajuste' : null,
+    });
+    if (!motivo) {
+      revertir();
+      return;
+    }
+
+    det._guardandoCantidad = true;
+    try {
+      const response = await this.aprobacionesAreaService
+        .rectificarCantidadDetalleRequerimiento({
+          accion: 'RECTIFICAR',
+          idrequerimiento: String(
+            this.requerimientoDetalle?.idrequerimiento ??
+              this.requerimientoDetalle?.idRequerimiento ??
+              '',
+          ),
+          iddetalle: det._dreqId ?? det.id ?? null,
+          codigo: det.codigo ?? '',
+          cantidad: nueva,
+          documentoidentidad: this.usuario.documentoidentidad,
+          ruc: this.usuario.ruc,
+          motivo: motivo.trim(),
+        })
+        .toPromise();
+
+      const item = Array.isArray(response) ? response[0] : response;
+      if (item && this.esRespuestaExito(item)) {
+        det.cantidad = nueva;
+        det.cantidadRectEdit = nueva;
+        if (Number(item.recibidaSpring) >= nueva) det.rectificable = false;
+        Swal.fire({
+          icon: 'success',
+          title: 'Cantidad rectificada',
+          text:
+            item.mensaje ||
+            'Se actualizó la cantidad del ítem y la requisición en SPRING',
+          timer: 2200,
+          showConfirmButton: false,
+        });
+        await this.cargarRectificacionDetalle(this.requerimientoDetalle);
+      } else {
+        revertir();
+        Swal.fire('Error', item?.mensaje || 'No se pudo rectificar la cantidad', 'error');
+      }
+    } catch (error: any) {
+      revertir();
+      Swal.fire(
+        'Error',
+        error?.error?.mensaje || 'Error al rectificar la cantidad del ítem',
+        'error',
+      );
+    } finally {
+      det._guardandoCantidad = false;
+    }
   }
 
   /** Carga la maestra de subservicios/commodities indexada por código.
@@ -3452,8 +3667,39 @@ export class AprobacionesAreaComponent implements OnInit {
 
   calcularMontoDetalle(det: any): number {
     const precio = this.getPrecioItem(det.codigo);
-    const cantidad = parseFloat(det.cantidad) || 0;
+    // cantidadEdit es el buffer del input editable (modal de aprobación);
+    // det.cantidad solo cambia tras guardar en BD. Usar el buffer para que
+    // el subtotal y el total del modal se recalculen al editar.
+    const cantidad = parseFloat(det.cantidadEdit ?? det.cantidad) || 0;
     return precio * cantidad;
+  }
+
+  // Variante para el modal de detalle de requerimientos aprobados:
+  // recalcula con cantidadRectEdit (buffer de rectificación post-aprobación).
+  calcularMontoDetalleRect(det: any): number {
+    const precio = this.getPrecioItem(det.codigo);
+    const cantidad = parseFloat(det.cantidadRectEdit ?? det.cantidad) || 0;
+    return precio * cantidad;
+  }
+
+  calcularMontoModalAprobado(): number {
+    const dets: any[] =
+      this.requerimientoDetalle?.detalles ||
+      this.requerimientoDetalle?.detalle ||
+      [];
+    return dets.reduce(
+      (total, det) => total + this.calcularMontoDetalleRect(det),
+      0,
+    );
+  }
+
+  get columnasDetalleAprobado(): number {
+    return (
+      6 +
+      (this.esRequerimientoConsumo(this.requerimientoDetalle) ? 1 : 0) +
+      (this.requerimientoDetalle?.detalles ? 1 : 0) +
+      (this.esRequerimientoCompra(this.requerimientoDetalle) ? 2 : 0)
+    );
   }
 
   calcularMontoRequerimiento(req: any): number {
