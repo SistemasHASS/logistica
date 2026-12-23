@@ -254,8 +254,8 @@ export class RequerimientosMaestrasService {
       ...act,
       activo_descripcion: `${act.activo} - ${act.descripcion}`,
     }));
-    this.activosFijosFiltrados = activosMapeados.filter((act) => act.tipoActivo === 'I');
-    this.activosFijosServicioFiltrados = activosMapeados.filter((act) => act.tipoActivo === 'C');
+    this.activosFijosFiltrados = activosMapeados;
+    this.activosFijosServicioFiltrados = activosMapeados;
   }
 
   async onServicioChange(SeleccionaServicio: string): Promise<string[]> {

@@ -727,11 +727,28 @@ export class RequerimientosItemService {
       this.alertService.showAlert('Atención', 'Debes ingresar una glosa antes de guardar.', 'warning');
       return;
     }
+    if (!this.detalles || this.detalles.length === 0) {
+      this.alertService.showAlert('Atención', 'Debes agregar al menos una línea de detalle antes de guardar.', 'warning');
+      return;
+    }
+    // El almacén es obligatorio: todo requerimiento ITEM viaja a SPRING
+    // (WH_Requisiciones.AlmacenCodigo) y sin él el despacho marca SIN STOCK
+    const esTransferencia = this.TipoSelecionado === 'TRANSFERENCIA';
+    const idAlmacenSync = esTransferencia
+      ? this.maestras.almacenOrigen
+      : (this.maestras.almacenes.find((a) => a.idalmacen == this.maestras.almacenSeleccionado)?.idalmacen || '');
+    if (!idAlmacenSync) {
+      this.alertService.showAlert('Atención',
+        esTransferencia ? 'Debes seleccionar el almacén de origen antes de guardar.'
+          : 'Debes seleccionar un almacén antes de guardar.', 'warning');
+      return;
+    }
+    if (esTransferencia && !this.maestras.almacenDestino) {
+      this.alertService.showAlert('Atención', 'Debes seleccionar el almacén de destino antes de guardar.', 'warning');
+      return;
+    }
     try {
       this.alertService.mostrarModalCarga();
-      const idAlmacenSync = this.TipoSelecionado === 'TRANSFERENCIA'
-        ? this.maestras.almacenOrigen
-        : (this.maestras.almacenes.find((a) => a.idalmacen == this.maestras.almacenSeleccionado)?.idalmacen || '');
       const idreq = this.modoEdicion ? this.requerimiento.idrequerimiento
         : this.maestras.usuario.sociedad + this.maestras.usuario.documentoidentidad + this.utilsService.formatoAnioMesDiaHoraMinSec();
       const detallesConIdReq = this.detalles.map((d) => ({ ...d, idrequerimiento: idreq }));
@@ -849,6 +866,17 @@ export class RequerimientosItemService {
       this.alertService.showAlert('Validación', 'Existen lineas duplicadas con el mismo codigo y turno', 'warning');
       return;
     }
+    // El almacén es obligatorio para que el requerimiento viaje a SPRING
+    // (WH_Requisiciones.AlmacenCodigo) y pueda despacharse luego
+    if (this.TipoSelecionado === 'TRANSFERENCIA') {
+      if (!this.maestras.almacenOrigen || !this.maestras.almacenDestino) {
+        this.alertService.showAlert('Validación', 'La transferencia requiere almacén de origen y destino.', 'warning');
+        return;
+      }
+    } else if (!String(this.requerimiento.idalmacen || '').trim()) {
+      this.alertService.showAlert('Validación', 'El requerimiento no tiene almacén asignado. Edítelo y seleccione un almacén antes de enviar.', 'warning');
+      return;
+    }
     const confirmacion = await this.alertService.showConfirm('Confirmación', '¿Desea enviar los datos?', 'warning');
     if (!confirmacion) return;
     this.maestras.sincronizando = true;
@@ -884,6 +912,7 @@ export class RequerimientosItemService {
             idproyecto: d.proyecto || '', idcentrocosto: d.ceco || '',
             idturno: d.turno || '', idlabor: d.labor || '', eliminado: 0,
             afectoIGV: d.afectoIGV === 'N' ? 'N' : 'S',
+            activofijo: d.activoFijo || d.activofijo || '',
             // TODO(PARTIDA): subpresupuesto: d.subpresupuesto ?? null, partida: d.partida || '',
           })),
         };
@@ -930,6 +959,7 @@ export class RequerimientosItemService {
         idproyecto: d.proyecto || '', idcentrocosto: d.ceco || '',
         idturno: d.turno || '', idlabor: d.labor || '', eliminado: 0,
         afectoIGV: d.afectoIGV === 'N' ? 'N' : 'S',
+        activofijo: d.activoFijo || d.activofijo || '',
         // TODO(PARTIDA): subpresupuesto: d.subpresupuesto ?? null, partida: d.partida || '',
       })),
     }];
@@ -964,10 +994,22 @@ export class RequerimientosItemService {
     this.maestras.sincronizando = true;
     this.maestras.progreso = 0;
 
+    // Requerimientos sin almacén no pueden viajar a SPRING
+    // (WH_Requisiciones.AlmacenCodigo): se omiten del envío
+    const omitidos = pendientes.filter((r: any) =>
+      !String(r.idalmacen || '').trim() ||
+      (r.itemtipo === 'TRANSFERENCIA' && !String(r.idalmacendestino || '').trim()));
+    // Requerimientos sin líneas de detalle tampoco se envían:
+    // el SP solo registraría la cabecera en logistica_req
+    const omitidosSinDetalle = pendientes.filter((r: any) =>
+      !omitidos.includes(r) && !(r.detalle || []).length);
+    const pendientesValidos = pendientes.filter((r: any) =>
+      !omitidos.includes(r) && !omitidosSinDetalle.includes(r));
+
     // TRANSFERENCIA no requiere aprobación: van por el endpoint dedicado
     // (APROBADA automática + migración directa a SPRING), no por el SP genérico
-    const transferencias = pendientes.filter((r: any) => r.itemtipo === 'TRANSFERENCIA');
-    const normales = pendientes.filter((r: any) => r.itemtipo !== 'TRANSFERENCIA');
+    const transferencias = pendientesValidos.filter((r: any) => r.itemtipo === 'TRANSFERENCIA');
+    const normales = pendientesValidos.filter((r: any) => r.itemtipo !== 'TRANSFERENCIA');
 
     const idsOkTransf: string[] = [];
     const idsErrTransf: string[] = [];
@@ -996,6 +1038,7 @@ export class RequerimientosItemService {
             idproyecto: d.proyecto || '', idcentrocosto: d.ceco || '',
             idturno: d.turno || '', idlabor: d.labor || '', eliminado: 0,
             afectoIGV: d.afectoIGV === 'N' ? 'N' : 'S',
+            activofijo: d.activoFijo || d.activofijo || '',
             // TODO(PARTIDA): subpresupuesto: d.subpresupuesto ?? null, partida: d.partida || '',
           })),
         };
@@ -1038,12 +1081,17 @@ export class RequerimientosItemService {
     }
 
     if (normales.length === 0) {
+      const msgOmitidos = (omitidos.length
+        ? ` Omitidos ${omitidos.length} sin almacén (origen/destino).`
+        : '') + (omitidosSinDetalle.length
+        ? ` Omitidos ${omitidosSinDetalle.length} sin líneas de detalle.`
+        : '');
       this.alertService.showAlert(
-        idsErrTransf.length ? 'Sincronización parcial' : 'Éxito',
-        idsErrTransf.length
-          ? `Transferencias enviadas: ${idsOkTransf.length}, con error: ${idsErrTransf.length}`
-          : 'Todos los requerimientos se sincronizaron correctamente',
-        idsErrTransf.length ? 'warning' : 'success',
+        idsErrTransf.length || omitidos.length || omitidosSinDetalle.length ? 'Sincronización parcial' : 'Éxito',
+        (idsErrTransf.length
+          ? `Transferencias enviadas: ${idsOkTransf.length}, con error: ${idsErrTransf.length}.`
+          : 'Todos los requerimientos se sincronizaron correctamente.') + msgOmitidos,
+        idsErrTransf.length || omitidos.length || omitidosSinDetalle.length ? 'warning' : 'success',
       );
       await this.cargar();
       this.contarContadores();
@@ -1067,6 +1115,7 @@ export class RequerimientosItemService {
         idproyecto: d.proyecto || '', idcentrocosto: d.ceco || '',
         idturno: d.turno || '', idlabor: d.labor || '', eliminado: 0,
         afectoIGV: d.afectoIGV === 'N' ? 'N' : 'S',
+        activofijo: d.activoFijo || d.activofijo || '',
         // TODO(PARTIDA): subpresupuesto: d.subpresupuesto ?? null, partida: d.partida || '',
       })),
     }));
@@ -1084,10 +1133,15 @@ export class RequerimientosItemService {
       }
       const totalErr = idsConError.length + idsErrTransf.length;
       const totalOk = idsOk.length + idsOkTransf.length;
+      const msgOmitidos = (omitidos.length
+        ? ` Omitidos ${omitidos.length} sin almacén (origen/destino).`
+        : '') + (omitidosSinDetalle.length
+        ? ` Omitidos ${omitidosSinDetalle.length} sin líneas de detalle.`
+        : '');
       this.alertService.showAlert(
-        totalErr ? 'Sincronización parcial' : 'Éxito',
-        totalErr ? `Sincronizados ${totalOk}, con error ${totalErr}` : 'Todos los requerimientos se sincronizaron correctamente',
-        totalErr ? 'warning' : 'success',
+        totalErr || omitidos.length || omitidosSinDetalle.length ? 'Sincronización parcial' : 'Éxito',
+        (totalErr ? `Sincronizados ${totalOk}, con error ${totalErr}.` : 'Todos los requerimientos se sincronizaron correctamente.') + msgOmitidos,
+        totalErr || omitidos.length || omitidosSinDetalle.length ? 'warning' : 'success',
       );
       await this.cargar();
       this.contarContadores();
@@ -2132,6 +2186,8 @@ export class RequerimientosItemService {
               // TODO(PARTIDA):
               // PartidaPresupuestal: d.subpresupuesto != null ? String(d.subpresupuesto).padStart(4, '0') : null,
               // Partida: d.partida || null,
+              // Activo fijo → WH_RequisicionDetalle.Activo
+              Activo: d.activoFijo || d.activofijo || null,
               origen: 'app_logistica',
             };
           }),

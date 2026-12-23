@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mockup — Rectificación de Cantidad (Req. Aprobado)</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; font-family:'Segoe UI',Arial,sans-serif; }
+  body { background:#1e1e28; padding:30px; display:flex; justify-content:center; }
+
+  .modal { background:#f4f5f7; width:1100px; border-radius:12px; overflow:hidden; box-shadow:0 20px 60px rgba(0,0,0,.5); }
+  .modal-header { background:linear-gradient(90deg,#5b3ea8,#7c5cc4); color:#fff; padding:14px 20px; display:flex; justify-content:space-between; align-items:center; }
+  .modal-header h4 { font-size:15px; font-weight:600; display:flex; align-items:center; gap:8px; }
+  .badge-estado { background:#2ea44f; font-size:11px; padding:3px 10px; border-radius:10px; font-weight:600; }
+  .badge-rq { background:rgba(255,255,255,.18); font-size:11px; padding:3px 10px; border-radius:10px; margin-left:8px; font-family:Consolas,monospace; }
+  .modal-body { padding:18px 20px; }
+
+  .info-strip { display:flex; gap:18px; flex-wrap:wrap; background:#fff; border:1px solid #e3e6ea; border-radius:8px; padding:10px 14px; margin-bottom:14px; font-size:12.5px; }
+  .info-strip b { color:#5b3ea8; }
+  .chip-spring { background:#e8f4fd; color:#0366d6; border:1px solid #b6dcfa; padding:2px 9px; border-radius:10px; font-size:11px; font-weight:600; }
+
+  .scenario-bar { display:flex; gap:10px; align-items:center; margin-bottom:14px; font-size:12px; flex-wrap:wrap; }
+  .scenario-bar .lbl { font-weight:700; color:#6a737d; }
+  .seg-btn { border:1px solid #d0d7de; background:#fff; padding:5px 12px; border-radius:14px; font-size:12px; cursor:pointer; }
+  .seg-btn.active { background:#5b3ea8; color:#fff; border-color:#5b3ea8; }
+
+  table { width:100%; border-collapse:collapse; background:#fff; font-size:13px; }
+  thead th { background:#343a40; color:#fff; padding:8px 10px; font-size:11.5px; text-align:left; font-weight:600; }
+  tbody td { padding:8px 10px; border-bottom:1px solid #eceff1; vertical-align:middle; }
+  tbody tr:hover { background:#f6f3fc; }
+
+  .qty-input { width:80px; padding:4px 8px; border:1.5px solid #5b3ea8; border-radius:6px; text-align:right; font-size:13px; }
+  .qty-input:disabled { border-color:#d0d7de; background:#f6f8fa; color:#6a737d; }
+  .qty-static { display:inline-block; min-width:60px; text-align:right; padding-right:6px; }
+  .save-btn { background:#2ea44f; border:none; color:#fff; width:28px; height:28px; border-radius:6px; cursor:pointer; font-size:14px; margin-left:6px; }
+  .lock { color:#b08800; font-size:15px; cursor:help; }
+  .lock-note { font-size:10.5px; color:#b08800; display:block; }
+  .edited-tag { font-size:10px; background:#fff3cd; color:#856404; border:1px solid #ffe08a; padding:1px 6px; border-radius:8px; margin-left:6px; }
+
+  .audit-card { margin-top:16px; background:#fff; border:1px solid #e3e6ea; border-radius:8px; }
+  .audit-head { padding:9px 14px; font-size:12.5px; font-weight:700; color:#5b3ea8; border-bottom:1px solid #eee; display:flex; align-items:center; gap:7px; }
+  .audit-body { padding:8px 14px; font-size:12px; }
+  .audit-item { display:flex; gap:8px; padding:6px 0; border-bottom:1px dashed #eee; }
+  .audit-item:last-child { border:none; }
+  .audit-item .who { font-weight:600; color:#0366d6; }
+  .audit-empty { color:#8a9199; font-style:italic; padding:6px 0; }
+
+  .note { margin-top:14px; background:#e8f4fd; border-left:4px solid #0366d6; padding:10px 14px; font-size:12px; border-radius:0 8px 8px 0; color:#1a4a80; }
+  .note code { background:#d6e9f8; padding:1px 5px; border-radius:4px; font-family:Consolas; }
+
+  .modal-footer { padding:14px 20px; border-top:1px solid #e3e6ea; display:flex; justify-content:flex-end; gap:10px; }
+  .btn { padding:8px 18px; border-radius:7px; border:none; font-size:13px; cursor:pointer; font-weight:600; }
+  .btn-approve { background:#2ea44f; color:#fff; }
+  .btn-cancel { background:#6a737d; color:#fff; }
+
+  /* Confirm overlay (SweetAlert-like) */
+  .overlay { position:fixed; inset:0; background:rgba(0,0,0,.45); display:none; align-items:center; justify-content:center; z-index:50; }
+  .overlay.show { display:flex; }
+  .swal { background:#fff; width:430px; border-radius:12px; padding:26px; text-align:center; }
+  .swal h3 { font-size:17px; margin-bottom:14px; }
+  .swal .change { font-size:15px; margin:10px 0; }
+  .swal .change b { color:#d73a49; }
+  .swal .spring-line { background:#e8f4fd; border-radius:8px; padding:8px 12px; font-size:12px; margin:14px 0; color:#0366d6; font-family:Consolas; }
+  .swal .motivo { width:100%; margin-top:8px; padding:7px 10px; border:1px solid #d0d7de; border-radius:6px; font-size:12.5px; }
+  .swal .actions { display:flex; gap:10px; justify-content:center; margin-top:16px; }
+
+  .toast { position:fixed; bottom:26px; right:26px; background:#2ea44f; color:#fff; padding:12px 20px; border-radius:9px; font-size:13px; box-shadow:0 8px 24px rgba(0,0,0,.3); opacity:0; transition:opacity .3s; z-index:60; }
+  .toast.show { opacity:1; }
+  .toast.err { background:#d73a49; }
+</style>
+</head>
+<body>
+
+<div class="modal">
+  <div class="modal-header">
+    <h4>📋 Detalle del Requerimiento — REQ-0000123
+      <span class="badge-estado" id="badgeEstado">APROBADO</span>
+      <span class="badge-rq">SPRING: RQ-000458</span>
+    </h4>
+    <span style="cursor:pointer">✕</span>
+  </div>
+
+  <div class="modal-body">
+    <div class="info-strip">
+      <span><b>Solicitante:</b> J. Marquina</span>
+      <span><b>Área:</b> Campo / Operaciones</span>
+      <span><b>Almacén:</b> H001</span>
+      <span><b>Tipo:</b> CONSUMO</span>
+      <span class="chip-spring">⚡ Migrado a SPRING</span>
+    </div>
+
+    <div class="scenario-bar">
+      <span class="lbl">Escenario:</span>
+      <button class="seg-btn active" id="scA" onclick="setScenario('A')">A · Aprobado sin despachos</button>
+      <button class="seg-btn" id="scB" onclick="setScenario('B')">B · Despacho parcial</button>
+      <button class="seg-btn" id="scC" onclick="setScenario('C')">C · Despachado total</button>
+      <span style="width:1px;height:18px;background:#d0d7de"></span>
+      <span class="lbl">Rol:</span>
+      <button class="seg-btn active" id="rolJefe" onclick="setRol('JEFE')">Jefe de Área</button>
+      <button class="seg-btn" id="rolAplog" onclick="setRol('APLOGIST')">APLOGIST</button>
+      <button class="seg-btn" id="rolOtro" onclick="setRol('OTRO')">Otro aprobador</button>
+    </div>
+
+    <table>
+      <thead>
+        <tr>
+          <th style="width:5%">#</th>
+          <th style="width:12%">Código</th>
+          <th style="width:33%">Descripción</th>
+          <th style="width:20%">Cantidad <span style="font-weight:400;font-size:10px">(rectificable)</span></th>
+          <th style="width:15%">Despachado</th>
+          <th style="width:15%">Estado SPRING</th>
+        </tr>
+      </thead>
+      <tbody id="tbody"></tbody>
+    </table>
+
+    <div class="audit-card">
+      <div class="audit-head">🕓 Historial de ajustes de cantidad</div>
+      <div class="audit-body" id="auditBody">
+        <div class="audit-empty">Sin ajustes registrados.</div>
+      </div>
+    </div>
+
+    <div class="note" id="nota">
+      ✅ <b>Caso A — Rectificable:</b> el requerimiento está aprobado y migrado
+      (<code>RQ-000458</code>) pero <b>ninguna línea fue despachada</b>
+      (<code>CantidadRecibida = 0</code>, estado <code>PE</code> en SPRING).
+      El aprobador puede corregir la cantidad: el cambio actualiza
+      <code>logistica_dreq.cantidad</code> <b>y</b>
+      <code>WH_RequisicionDetalle.CantidadPedida</code> en SPRING, y queda auditado.
+    </div>
+  </div>
+
+  <div class="modal-footer">
+    <button class="btn btn-approve">✔ Aprobar</button>
+    <button class="btn btn-cancel">✕ Cerrar</button>
+  </div>
+</div>
+
+<!-- Confirm dialog -->
+<div class="overlay" id="overlay">
+  <div class="swal">
+    <h3>¿Confirmar rectificación de cantidad?</h3>
+    <div class="change" id="changeText"></div>
+    <div class="spring-line" id="springLine"></div>
+    <input class="motivo" id="motivo" placeholder="Motivo del ajuste (obligatorio) — ej: cantidad mal digitada por el solicitante">
+    <div class="actions">
+      <button class="btn btn-approve" onclick="confirmSave()">Guardar en app + SPRING</button>
+      <button class="btn btn-cancel" onclick="closeOverlay()">Cancelar</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+  const items = [
+    { cod:'001421', desc:'ACEITE MOTOR SAE 15W-40 GALÓN', qty:10, desp:0 },
+    { cod:'003310', desc:'FILTRO DE AIRE TRACTOR CASE', qty:4,  desp:0 },
+    { cod:'007852', desc:'GRASA MULTIPROPÓSITO 400GR',  qty:20, desp:0 },
+  ];
+  let scenario='A', rol='JEFE', pending=null;
+  const audits=[];
+
+  const notes={
+    A:`✅ <b>Caso A — Rectificable:</b> aprobado y migrado (<code>RQ-000458</code>) pero <b>sin despachos</b>
+       (<code>CantidadRecibida = 0</code>, estado <code>PE</code>). La corrección actualiza
+       <code>logistica_dreq.cantidad</code> <b>y</b> <code>WH_RequisicionDetalle.CantidadPedida</code> en SPRING, y queda auditada.`,
+    B:`⚠️ <b>Caso B — Despacho parcial:</b> solo se puede <b>reducir</b> la cantidad y nunca por debajo de lo ya despachado.
+       Si la nueva cantidad = lo recibido, la línea se cierra automáticamente (<code>CO</code>) en SPRING.`,
+    C:`🔒 <b>Caso C — Despachado total:</b> la línea ya está <code>CO</code>. No se edita la RQ:
+       excedente → devolución (NI en SPRING) · faltante → nuevo requerimiento · o anular + recrear.`
+  };
+
+  function editable(i){
+    if(rol==='OTRO') return false;
+    if(scenario==='A') return items[i].desp===0;
+    if(scenario==='B') return items[i].desp>0 && items[i].desp<items[i].qty || items[i].desp===0;
+    return false;
+  }
+
+  function render(){
+    document.getElementById('nota').innerHTML = notes[scenario];
+    document.getElementById('badgeEstado').textContent = 'APROBADO';
+    const tb = document.getElementById('tbody'); tb.innerHTML='';
+    items.forEach((it,i)=>{
+      const canEdit = editable(i);
+      const tr=document.createElement('tr');
+      const min = scenario==='B'? it.desp : 0.0001;
+      tr.innerHTML=`
+        <td>${i+1}</td>
+        <td>${it.cod}</td>
+        <td>${it.desc}</td>
+        <td>
+          ${canEdit
+            ? `<input class="qty-input" type="number" value="${it.qty}" min="${min}" step="any"
+                 onchange="qtyChange(${i},this)" id="qty${i}">
+               <button class="save-btn" id="sv${i}" style="display:none" title="Guardar rectificación">💾</button>`
+            : `<span class="qty-static">${it.qty}</span>
+               <span class="lock" title="${rol==='OTRO'?'Sin permiso: solo Jefe de Área del req. o APLOGIST':(scenario==='C'?'Línea cerrada (CO): ya despachada completa':'No rectificable')}">🔒</span>
+               ${rol==='OTRO'?'<span class="lock-note">solo jefe de área / APLOGIST</span>':scenario==='C'?'<span class="lock-note">ya despachada → devolución o anular</span>':''}`
+          }
+        </td>
+        <td>${it.desp>0? it.desp+' / '+it.qty : '—'}</td>
+        <td><span class="chip-spring">${it.desp>=it.qty && it.desp>0 ? 'CO — cerrada' : 'PE — pendiente'}</span></td>`;
+      tb.appendChild(tr);
+    });
+    renderAudit();
+  }
+
+  function qtyChange(i,inp){
+    const nv=parseFloat(inp.value);
+    const min = scenario==='B'? items[i].desp : 0.0001;
+    if(!isFinite(nv)||nv<min){
+      showToast(`Cantidad inválida: debe ser ≥ ${min} (despachado)`,true);
+      inp.value=items[i].qty; return;
+    }
+    document.getElementById('sv'+i).style.display = nv!==items[i].qty?'inline-block':'none';
+    pending={i,nv};
+  }
+
+  function confirmSave(){
+    if(!pending) { closeOverlay(); return; }
+    const motivo=document.getElementById('motivo').value.trim();
+    if(!motivo){ showToast('Ingrese el motivo del ajuste',true); return; }
+    const it=items[pending.i];
+    audits.unshift({who:rol==='JEFE'?'Jefe de Área (73261326)':'APLOGIST (admin)',item:it.cod,from:it.qty,to:pending.nv,motivo,when:'21/12/2026 17:45'});
+    it.qty=pending.nv;
+    if(scenario==='B'&&it.qty===it.desp){/* línea se cerraría CO */ }
+    pending=null; closeOverlay(); render();
+    showToast(`Cantidad rectificada en app + SPRING (RQ-000458) y registrada en auditoría`);
+    document.getElementById('motivo').value='';
+  }
+
+  function renderAudit(){
+    const el=document.getElementById('auditBody');
+    if(!audits.length){ el.innerHTML='<div class="audit-empty">Sin ajustes registrados.</div>'; return; }
+    el.innerHTML=audits.map(a=>`
+      <div class="audit-item">
+        <span>${a.when}</span> · <span class="who">${a.who}</span> ·
+        ítem <b>${a.item}</b>: <b>${a.from}</b> → <b>${a.to}</b> ·
+        <i>"${a.motivo}"</i>
+      </div>`).join('');
+  }
+
+  function setScenario(s){
+    scenario=s;
+    ['A','B','C'].forEach(x=>document.getElementById('sc'+x).classList.toggle('active',x===s));
+    if(s==='A'){items[0].desp=0;items[1].desp=0;items[2].desp=0;}
+    if(s==='B'){items[0].desp=0;items[1].desp=3;items[2].desp=0;}   // ítem 2: 3 de 4 despachados
+    if(s==='C'){items[0].desp=10;items[1].desp=4;items[2].desp=20;} // todo despachado
+    render();
+  }
+
+  function setRol(r){
+    rol=r;
+    document.getElementById('rolJefe').classList.toggle('active',r==='JEFE');
+    document.getElementById('rolAplog').classList.toggle('active',r==='APLOGIST');
+    document.getElementById('rolOtro').classList.toggle('active',r==='OTRO');
+    render();
+  }
+
+  document.addEventListener('click',e=>{
+    if(e.target.classList.contains('save-btn')&&pending){
+      const it=items[pending.i];
+      document.getElementById('changeText').innerHTML=
+        `Ítem <b>${it.cod} — ${it.desc}</b><br>Cantidad: ${it.qty} → <b>${pending.nv}</b>`;
+      document.getElementById('springLine').textContent=
+        `SPRING · WH_RequisicionDetalle RQ-000458: CantidadPedida ${it.qty} → ${pending.nv}`;
+      document.getElementById('overlay').classList.add('show');
+    }
+  });
+  function closeOverlay(){ document.getElementById('overlay').classList.remove('show'); }
+
+  function showToast(msg,err){
+    const t=document.getElementById('toast');
+    t.textContent=msg; t.className='toast show'+(err?' err':'');
+    setTimeout(()=>t.classList.remove('show'),3200);
+  }
+
+  render();
+</script>
+</body>
+</html>

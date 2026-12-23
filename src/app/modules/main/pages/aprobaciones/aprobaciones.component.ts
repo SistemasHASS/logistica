@@ -697,6 +697,24 @@ export class AprobacionesComponent {
       }
     }
 
+    // Si el requerimiento venía sin almacén, persistir el resuelto en
+    // logistica_req para que el despacho valide stock con el mismo almacén
+    // que se envía a SPRING (evita falso SIN STOCK)
+    if (!String(req.idalmacen || '').trim() && almacenCodigo) {
+      try {
+        await firstValueFrom(
+          this.requerimientosService.actualizarDatosRequerimiento([{
+            idrequerimiento: req.idrequerimiento,
+            idalmacen: almacenCodigo,
+            usuario: this.usuario.documentoidentidad,
+          }])
+        );
+        req.idalmacen = almacenCodigo;
+      } catch (e) {
+        console.warn('No se pudo persistir el almacén del requerimiento:', e);
+      }
+    }
+
     try {
       // 🟦 FORMAMOS el JSON EXACTO para el SP
       const requerimiento = [
@@ -788,6 +806,8 @@ export class AprobacionesComponent {
               // Partida presupuestal (opcional) → WH_RequisicionDetalle
               PartidaPresupuestal: d.subpresupuesto != null ? String(d.subpresupuesto).padStart(4, '0') : null,
               Partida: d.partida || null,
+              // Activo fijo → WH_RequisicionDetalle.Activo
+              Activo: d.activofijo || d.activoFijo || null,
               origen: origenapp,
             };
           }),

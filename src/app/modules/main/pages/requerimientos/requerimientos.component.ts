@@ -2180,6 +2180,10 @@ export class RequerimientosComponent implements OnInit, OnDestroy {
   }
 
   async guardarEdicion() {
+    if (!this.detalles || this.detalles.length === 0) {
+      alert('Debe agregar detalles antes de guardar');
+      return;
+    }
     // Si hay una línea en edición en el modal, guardarla primero
     if (this.modalAbierto && this.editIndex >= 0) {
       this.itemSvc.lineaTemp = this.lineaTemp;

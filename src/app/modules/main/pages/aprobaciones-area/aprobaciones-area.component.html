@@ -1029,6 +1029,8 @@
             <th>Descripción</th>
             <th>{{ esRequerimientoServicioReq(requerimientoDetalle) ? 'Servicio' : 'Producto' }}</th>
             <th>Cantidad</th>
+            <th *ngIf="esRequerimientoCompra(requerimientoDetalle)" class="text-end">P.Unit.</th>
+            <th *ngIf="esRequerimientoCompra(requerimientoDetalle)" class="text-end">Subtotal</th>
             <th>Proyecto</th>
             <th>Centro Costo</th>
             <th *ngIf="esRequerimientoConsumo(requerimientoDetalle)">Turno</th>
@@ -1040,16 +1042,84 @@
             <td>{{ det.codigo }}</td>
             <td>{{ det.descripcionItem || det.descripcion || 'Sin descripción' }}</td>
             <td>{{ det.idproducto || det.producto }}</td>
-            <td>{{ det.cantidad }}</td>
+            <td>
+              <div class="d-flex align-items-center gap-1" *ngIf="puedeRectificarLinea(det); else cantidadAprobada">
+                <input type="number" class="form-control form-control-sm" style="width: 90px"
+                       [(ngModel)]="det.cantidadRectEdit" [min]="minCantidadRectificable(det)"
+                       step="any" [disabled]="det._guardandoCantidad" />
+                <button pButton type="button" class="p-button-sm p-button-text p-button-success"
+                        icon="pi pi-save" *ngIf="cantidadRectificacionModificada(det)"
+                        [disabled]="det._guardandoCantidad"
+                        (click)="rectificarCantidadDetalle(det)"
+                        title="Rectificar cantidad (actualiza SPRING)"></button>
+                <small class="text-muted text-nowrap" *ngIf="det.despachado > 0">desp. {{ det.despachado }}</small>
+              </div>
+              <ng-template #cantidadAprobada>
+                {{ det.cantidad }}
+                <span class="badge bg-secondary ms-1" *ngIf="det.estadoSpring === 'CO'"
+                      title="Línea despachada por completo">cerrada</span>
+                <small class="text-muted d-block" *ngIf="det.despachado > 0">desp. {{ det.despachado }}</small>
+              </ng-template>
+            </td>
+            <td *ngIf="esRequerimientoCompra(requerimientoDetalle)" class="text-end">
+              <span class="text-muted small">{{ formatMoneda(getPrecioItem(det.codigo)) }}</span>
+            </td>
+            <td *ngIf="esRequerimientoCompra(requerimientoDetalle)" class="text-end fw-semibold"
+                [class.text-warning]="cantidadRectificacionModificada(det)"
+                pTooltip="Recalculado con cantidad sin guardar"
+                [tooltipDisabled]="!cantidadRectificacionModificada(det)">
+              {{ formatMoneda(calcularMontoDetalleRect(det)) }}
+            </td>
             <td>{{ nombreProyectoDetalle(det) }}</td>
             <td>{{ det.idcentrocosto || det.ceco }}</td>
             <td *ngIf="esRequerimientoConsumo(requerimientoDetalle)">{{ det.idturno || det.turno }}</td>
             <td *ngIf="requerimientoDetalle.detalles">{{ nombreLaborDetalle(det) }}</td>
           </tr>
         </ng-template>
+        <ng-template pTemplate="footer">
+          <tr *ngIf="esRequerimientoCompra(requerimientoDetalle)">
+            <td [attr.colspan]="columnasDetalleAprobado - 2" class="text-end text-muted small">Monto total referencial:</td>
+            <td colspan="2" class="text-end">
+              <span class="fw-bold text-primary" style="font-size:1rem;">{{ formatMoneda(calcularMontoModalAprobado()) }}</span>
+            </td>
+          </tr>
+        </ng-template>
         <ng-template pTemplate="emptymessage">
           <tr>
-            <td [attr.colspan]="(esRequerimientoConsumo(requerimientoDetalle) ? 1 : 0) + (requerimientoDetalle.detalles ? 6 : 5)" class="text-center">No hay detalles para mostrar</td>
+            <td [attr.colspan]="(esRequerimientoConsumo(requerimientoDetalle) ? 1 : 0) + (requerimientoDetalle.detalles ? 6 : 5) + (esRequerimientoCompra(requerimientoDetalle) ? 2 : 0)" class="text-center">No hay detalles para mostrar</td>
+          </tr>
+        </ng-template>
+      </p-table>
+    </div>
+
+    <!-- Historial de ajustes de cantidad -->
+    <div class="mt-3" *ngIf="ajustesDetalleRectificacion.length">
+      <h6 class="mb-2">Historial de ajustes de cantidad</h6>
+      <p-table [value]="ajustesDetalleRectificacion" [rows]="5" styleClass="p-datatable-sm">
+        <ng-template pTemplate="header">
+          <tr>
+            <th>Fecha</th>
+            <th>Ítem</th>
+            <th>Anterior</th>
+            <th>Nueva</th>
+            <th>Tipo</th>
+            <th>Motivo</th>
+            <th>Usuario</th>
+          </tr>
+        </ng-template>
+        <ng-template pTemplate="body" let-a>
+          <tr>
+            <td>{{ a.fecha }}</td>
+            <td>{{ a.codigo }}</td>
+            <td>{{ a.cantidadAnterior }}</td>
+            <td>{{ a.cantidadNueva }}</td>
+            <td>
+              <span class="badge" [ngClass]="a.tipoAjuste === 'POST_APROBACION' ? 'bg-warning text-dark' : 'bg-info'">
+                {{ a.tipoAjuste === 'POST_APROBACION' ? 'Post-aprobación' : 'Pre-aprobación' }}
+              </span>
+            </td>
+            <td>{{ a.motivo }}</td>
+            <td>{{ a.usuario }}</td>
           </tr>
         </ng-template>
       </p-table>
@@ -1338,7 +1408,10 @@
             <td *ngIf="esRequerimientoCompra(requerimientoDetallePendientes)" class="text-end">
               <span class="text-muted small">{{ formatMoneda(getPrecioItem(det.codigo)) }}</span>
             </td>
-            <td *ngIf="esRequerimientoCompra(requerimientoDetallePendientes)" class="text-end fw-semibold">
+            <td *ngIf="esRequerimientoCompra(requerimientoDetallePendientes)" class="text-end fw-semibold"
+                [class.text-warning]="cantidadDetalleModificada(det)"
+                pTooltip="Recalculado con cantidad sin guardar"
+                [tooltipDisabled]="!cantidadDetalleModificada(det)">
               {{ formatMoneda(calcularMontoDetalle(det)) }}
             </td>
             <td>{{ nombreProyectoDetalle(det) }}</td>
