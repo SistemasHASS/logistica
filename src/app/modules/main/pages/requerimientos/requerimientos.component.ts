@@ -2629,28 +2629,28 @@ export class RequerimientosComponent implements OnInit, OnDestroy {
 
   async eliminarRequerimientoSelect(dataSelected: any[]) {
     this.requerimientos = await this.itemSvc.eliminarDesdeSeleccion(
-      dataSelected, this.requerimientos, () => this.contarSinEnviar()
+      dataSelected, this.requerimientos, () => this.contarSinEnviar(), 'items'
     );
     this.actualizarContadores();
   }
 
   async eliminarRequerimientoCommoditySelect(dataSelected: any[]) {
     this.requerimientosCommodity = await this.itemSvc.eliminarDesdeSeleccion(
-      dataSelected, this.requerimientosCommodity, () => this.contarSinEnviar()
+      dataSelected, this.requerimientosCommodity, () => this.contarSinEnviar(), 'commodity'
     );
     this.actualizarContadores();
   }
 
   async eliminarRequerimientoActivoFijoSelect(dataSelected: any[]) {
     this.requerimientosActivoFijo = await this.itemSvc.eliminarDesdeSeleccion(
-      dataSelected, this.requerimientosActivoFijo, () => this.contarSinEnviar()
+      dataSelected, this.requerimientosActivoFijo, () => this.contarSinEnviar(), 'activoFijo'
     );
     this.actualizarContadores();
   }
 
   async eliminarRequerimientoActivoFijoMenorSelect(dataSelected: any[]) {
     this.requerimientosActivoFijoMenor = await this.itemSvc.eliminarDesdeSeleccion(
-      dataSelected, this.requerimientosActivoFijoMenor, () => this.contarSinEnviar()
+      dataSelected, this.requerimientosActivoFijoMenor, () => this.contarSinEnviar(), 'activoFijoMenor'
     );
     this.actualizarContadores();
   }

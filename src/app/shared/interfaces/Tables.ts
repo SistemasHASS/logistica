@@ -303,6 +303,7 @@ export interface Requerimiento {
   checked: boolean;
   eliminado: number; // 0 = no, 1 = sí
   modificado?: number; // 0 = no, 1 = sí
+  fueEnviado?: number; // 1 = ya fue sincronizado alguna vez (bloquea eliminación)
   despachado: boolean;
   detalle: DetalleRequerimiento[];
 }
@@ -333,6 +334,7 @@ export interface RequerimientoCommodity {
   checked: boolean;
   eliminado: number; // 0 = no, 1 = sí
   modificado?: number; // 0 = no, 1 = sí
+  fueEnviado?: number; // 1 = ya fue sincronizado alguna vez (bloquea eliminación)
   detalle?: DetalleRequerimientoCommodity[]; // del backend
   detalleCommodity: DetalleRequerimientoCommodity[];
 }
@@ -363,6 +365,7 @@ export interface RequerimientoActivoFijo {
   checked: boolean;
   eliminado: number; // 0 = no, 1 = sí
   modificado?: number; // 0 = no, 1 = sí
+  fueEnviado?: number; // 1 = ya fue sincronizado alguna vez (bloquea eliminación)
   detalle?: DetalleRequerimientoActivoFijo[]; // del backend
   detalleActivoFijo: DetalleRequerimientoActivoFijo[];
 }
@@ -445,6 +448,7 @@ export interface RequerimientoActivoFijoMenor {
   checked: boolean;
   eliminado: number; // 0 = no, 1 = sí
   modificado?: number; // 0 = no, 1 = sí
+  fueEnviado?: number; // 1 = ya fue sincronizado alguna vez (bloquea eliminación)
   detalle?: DetalleRequerimientoActivoFijoMenor[]; // del backend
   detalleActivoFijoMenor: DetalleRequerimientoActivoFijoMenor[];
 }

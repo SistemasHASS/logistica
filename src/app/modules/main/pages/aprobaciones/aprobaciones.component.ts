@@ -1031,6 +1031,7 @@ export class AprobacionesComponent {
           if (resp?.[0]?.errorgeneral === 0) {
             req.estados = 'APROBADO';
             req.estado = 1;
+            req.fueEnviado = 1;
             req.usuarioAprueba = this.usuario.usuario;
             req.fechaAprobacion = new Date().toISOString();
 
@@ -1086,6 +1087,7 @@ export class AprobacionesComponent {
           if (resp?.[0]?.errorgeneral === 0) {
             req.estados = 'RECHAZADO';
             req.estado = 1;
+            req.fueEnviado = 1;
             req.usuarioAprueba = this.usuario.usuario;
             req.fechaAprobacion = new Date().toISOString();
 
@@ -1153,6 +1155,7 @@ export class AprobacionesComponent {
             for (const req of seleccionados) {
               req.estados = 'APROBADO';
               req.estado = 1;
+              req.fueEnviado = 1;
               req.usuarioAprueba = this.usuario.usuario;
               req.fechaAprobacion = new Date().toISOString();
               await this.dexieService.saveRequerimiento(req);
@@ -1288,6 +1291,7 @@ export class AprobacionesComponent {
             for (const req of seleccionados) {
               req.estados = 'APROBADO';
               req.estado = 1;
+              req.fueEnviado = 1;
               req.usuarioAprueba = this.usuario.usuario;
               req.fechaAprobacion = new Date().toISOString();
               await this.dexieService.saveRequerimiento(req);

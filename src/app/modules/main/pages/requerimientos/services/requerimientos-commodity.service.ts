@@ -177,10 +177,14 @@ export class RequerimientosCommodityService {
   }
 
   async eliminar(index: number) {
+    const req = this.requerimientosCommodity[index];
+    if (req?.estado === 1 || (req as any)?.fueEnviado === 1) {
+      this.alertService.showAlert('Atención', 'No se puede eliminar: el requerimiento ya fue sincronizado.', 'warning');
+      return;
+    }
     const confirmacion = await this.alertService.showConfirm('Confirmación', '¿Desea eliminar este requerimiento?', 'warning');
     if (!confirmacion) return;
     try {
-      const req = this.requerimientosCommodity[index];
       await this.dexieService.detallesCommodity.where('idrequerimiento').equals(req.idrequerimiento).delete();
       await this.dexieService.deleteRequerimientoCommodity(req.idrequerimiento);
       this.requerimientosCommodity.splice(index, 1);
@@ -237,11 +241,14 @@ export class RequerimientosCommodityService {
         detalleCommodity: [...this.detallesCommodity],
       };
       if (this.modoEdicionCommodity) {
+        // Preservar "fueEnviado": la edición regresa estado a 0, pero si ya se
+        // sincronizó alguna vez no debe poder eliminarse.
+        const fueEnviado = (this.requerimientoCommodity as any).fueEnviado === 1 || this.requerimientoCommodity.estado === 1 ? 1 : 0;
         await this.dexieService.detallesCommodity.where('idrequerimiento').equals(reqCommodity.idrequerimiento).delete();
         await this.dexieService.requerimientosCommodity.where('idrequerimiento').equals(reqCommodity.idrequerimiento).delete();
-        await this.dexieService.requerimientosCommodity.put({ ...reqCommodity, modificado: 1 } as any);
+        await this.dexieService.requerimientosCommodity.put({ ...reqCommodity, modificado: 1, fueEnviado } as any);
         const idx = this.requerimientosCommodity.findIndex((r) => r.idrequerimiento === reqCommodity.idrequerimiento);
-        if (idx !== -1) this.requerimientosCommodity[idx] = { ...reqCommodity };
+        if (idx !== -1) this.requerimientosCommodity[idx] = { ...reqCommodity, fueEnviado };
         this.modoEdicionCommodity = false;
       } else {
         await this.dexieService.requerimientosCommodity.put(reqCommodity);
@@ -339,7 +346,7 @@ export class RequerimientosCommodityService {
           (omitidos.length ? `. Omitidos ${omitidos.length} sin líneas de detalle.` : ''),
           omitidos.length ? 'warning' : 'success');
         const idsParaActualizar = pendientes.map((p) => p.id!);
-        await Promise.all(idsParaActualizar.map((id) => this.dexieService.requerimientosCommodity.update(id, { estado: 1, modificado: 0 })));
+        await Promise.all(idsParaActualizar.map((id) => this.dexieService.requerimientosCommodity.update(id, { estado: 1, modificado: 0, fueEnviado: 1 })));
         await this.cargar();
       } else {
         this.alertService.showAlertError('Error', 'Hubo un problema al sincronizar');
@@ -538,7 +545,7 @@ export class RequerimientosCommodityService {
             (omitidos.length ? `. Omitidos ${omitidos.length} sin líneas de detalle.` : ''),
             omitidos.length ? 'warning' : 'success');
           const ids = pendientes.map((p) => p.id!);
-          await Promise.all(ids.map((id) => this.dexieService.requerimientosCommodity.update(id, { estado: 1, modificado: 0 })));
+          await Promise.all(ids.map((id) => this.dexieService.requerimientosCommodity.update(id, { estado: 1, modificado: 0, fueEnviado: 1 })));
           await this.cargar();
           this.contarContadores();
         } else {

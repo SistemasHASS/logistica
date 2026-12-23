@@ -66,7 +66,9 @@
                       </span>
                     </td>
                     <td>
-                      <button class="btn btn-sm btn-danger" title="Eliminar requerimiento" (click)="eliminarActivoFijoMenor(i)">
+                      <button class="btn btn-sm btn-danger" (click)="eliminarActivoFijoMenor(i)"
+                        [disabled]="c.estado === 1 || c.fueEnviado === 1"
+                        [title]="c.estado === 1 || c.fueEnviado === 1 ? 'No se puede eliminar: ya fue sincronizado' : 'Eliminar requerimiento'">
                         <i class="icon-trash"></i>
                       </button>
                     </td>
@@ -123,7 +125,9 @@
               <i class="icon icon-sync"></i> Sincronizar
             </button>
             <button *ngIf="modoItemPrincipal" class="btn btn-danger"
-              (click)="eliminarActivoFijoMenorSelect(dataSelectedActivoFijoMenor)" [disabled]="!verBotonesActivoFijoMenor">
+              (click)="eliminarActivoFijoMenorSelect(dataSelectedActivoFijoMenor)"
+              [disabled]="!verBotonesActivoFijoMenor || dataSelectedActivoFijoMenor[0]?.estado === 1 || dataSelectedActivoFijoMenor[0]?.fueEnviado === 1"
+              [title]="dataSelectedActivoFijoMenor[0]?.estado === 1 || dataSelectedActivoFijoMenor[0]?.fueEnviado === 1 ? 'No se puede eliminar: ya fue sincronizado' : 'Eliminar seleccionado'">
               <i class="icon icon-trash"></i>
             </button>
           </div>
