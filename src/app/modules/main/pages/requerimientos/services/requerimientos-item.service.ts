@@ -275,10 +275,14 @@ export class RequerimientosItemService {
   }
 
   async eliminar(index: number) {
+    const req = this.requerimientos[index];
+    if (req?.estado === 1 || (req as any)?.fueEnviado === 1) {
+      this.alertService.showAlert('Atención', 'No se puede eliminar: el requerimiento ya fue sincronizado.', 'warning');
+      return;
+    }
     const confirmacion = await this.alertService.showConfirm('Confirmación', '¿Desea eliminar este requerimiento?', 'warning');
     if (!confirmacion) return;
     try {
-      const req = this.requerimientos[index];
       await this.dexieService.deleteRequerimiento(req.idrequerimiento);
       this.requerimientos.splice(index, 1);
       this.contarContadores();
@@ -781,10 +785,13 @@ export class RequerimientosItemService {
       await this.dexieService.detalles.where('idrequerimiento').equals(idreq).delete();
       await this.dexieService.detalles.bulkPut(detallesConIdReq);
       if (this.modoEdicion) {
+        // Preservar el flag "fueEnviado": la edición regresa estado a 0, pero si
+        // el requerimiento ya se sincronizó alguna vez no debe poder eliminarse.
+        const fueEnviado = (this.requerimiento as any).fueEnviado === 1 || this.requerimiento.estado === 1 ? 1 : 0;
         await this.dexieService.requerimientos.where('idrequerimiento').equals(req.idrequerimiento).delete();
-        await this.dexieService.requerimientos.put({ ...req, modificado: 1 } as any);
+        await this.dexieService.requerimientos.put({ ...req, modificado: 1, fueEnviado } as any);
         const idx = this.requerimientos.findIndex((r) => r.idrequerimiento === req.idrequerimiento);
-        if (idx !== -1) this.requerimientos[idx] = { ...req };
+        if (idx !== -1) this.requerimientos[idx] = { ...req, fueEnviado };
         this.modoEdicion = false;
       } else {
         await this.dexieService.requerimientos.put(req);
@@ -933,7 +940,7 @@ export class RequerimientosItemService {
             },
             prioridadFinal,
           );
-          await this.dexieService.requerimientos.update(this.requerimiento.id!, { estado: 1 });
+          await this.dexieService.requerimientos.update(this.requerimiento.id!, { estado: 1, fueEnviado: 1 } as any);
           await this.cargar();
           this.contarContadores();
         }
@@ -967,7 +974,7 @@ export class RequerimientosItemService {
       next: async (resp) => {
         if (Array.isArray(resp) && resp[0]?.errorgeneral === 0) {
           this.alertService.showAlert('Éxito', 'Requerimiento sincronizado correctamente', 'success');
-          await this.dexieService.requerimientos.update(this.requerimiento.id!, { estado: 1 });
+          await this.dexieService.requerimientos.update(this.requerimiento.id!, { estado: 1, fueEnviado: 1 } as any);
           await this.cargar();
           this.contarContadores();
         } else {
@@ -1077,7 +1084,7 @@ export class RequerimientosItemService {
     }
     if (idsOkTransf.length) {
       await this.dexieService.requerimientos
-        .where('idrequerimiento').anyOf(idsOkTransf).modify({ estado: 1 });
+        .where('idrequerimiento').anyOf(idsOkTransf).modify({ estado: 1, fueEnviado: 1 });
     }
 
     if (normales.length === 0) {
@@ -1129,7 +1136,7 @@ export class RequerimientosItemService {
       const idsConError: string[] = (resultado?.detalle || []).map((d: any) => d.id.split('-')[0]);
       const idsOk = normales.map((r) => r.idrequerimiento).filter((id) => !idsConError.includes(id));
       if (idsOk.length) {
-        await this.dexieService.requerimientos.where('idrequerimiento').anyOf(idsOk).modify({ estado: 1 });
+        await this.dexieService.requerimientos.where('idrequerimiento').anyOf(idsOk).modify({ estado: 1, fueEnviado: 1 });
       }
       const totalErr = idsConError.length + idsErrTransf.length;
       const totalOk = idsOk.length + idsOkTransf.length;
@@ -1364,12 +1371,27 @@ export class RequerimientosItemService {
     await sincronizarCb();
   }
 
-  async eliminarDesdeSeleccion(dataSelected: any[], lista: any[], contarCb: () => void): Promise<any[]> {
-    const confirmacion = await this.alertService.showConfirm('Confirmación', '¿Desea eliminar este requerimiento?', 'warning');
+  async eliminarDesdeSeleccion(
+    dataSelected: any[],
+    lista: any[],
+    contarCb: () => void,
+    tabla: 'items' | 'commodity' | 'activoFijo' | 'activoFijoMenor' = 'items',
+  ): Promise<any[]> {
+    // Los requerimientos ya sincronizados no se pueden eliminar
+    const eliminables = dataSelected.filter((i) => i?.estado !== 1 && i?.fueEnviado !== 1);
+    if (eliminables.length === 0) {
+      this.alertService.showAlert('Atención', 'No se puede eliminar: el requerimiento ya fue sincronizado.', 'warning');
+      return lista;
+    }
+    const omitidos = dataSelected.length - eliminables.length;
+    const mensaje = omitidos > 0
+      ? `${omitidos} requerimiento(s) ya sincronizado(s) no se pueden eliminar. ¿Desea eliminar ${eliminables.length === 1 ? 'el seleccionado restante' : `los ${eliminables.length} seleccionados restantes`}?`
+      : '¿Desea eliminar este requerimiento?';
+    const confirmacion = await this.alertService.showConfirm('Confirmación', mensaje, 'warning');
     if (!confirmacion) return lista;
-    for (const item of dataSelected) {
+    for (const item of eliminables) {
       try {
-        await this.dexieService.deleteRequerimiento(item.idrequerimiento);
+        await this.eliminarRegistroPorTabla(tabla, item.idrequerimiento);
         const index = lista.findIndex((r) => r.idrequerimiento === item.idrequerimiento);
         if (index !== -1) lista.splice(index, 1);
         this.alertService.showAlert('Éxito', 'Requerimiento eliminado correctamente.', 'success');
@@ -1379,6 +1401,30 @@ export class RequerimientosItemService {
       }
     }
     return lista;
+  }
+
+  // Cada entidad tiene su propia tabla Dexie de cabecera y detalle; antes se
+  // borraba siempre en "requerimientos", dejando huérfanos en las demás.
+  private async eliminarRegistroPorTabla(
+    tabla: 'items' | 'commodity' | 'activoFijo' | 'activoFijoMenor',
+    idrequerimiento: string,
+  ): Promise<void> {
+    switch (tabla) {
+      case 'commodity':
+        await this.dexieService.detallesCommodity.where('idrequerimiento').equals(idrequerimiento).delete();
+        await this.dexieService.deleteRequerimientoCommodity(idrequerimiento);
+        break;
+      case 'activoFijo':
+        await this.dexieService.detallesActivoFijo.where('idrequerimiento').equals(idrequerimiento).delete();
+        await this.dexieService.deleteRequerimientoActivoFijo(idrequerimiento);
+        break;
+      case 'activoFijoMenor':
+        await this.dexieService.detallesActivoFijoMenor.where('idrequerimiento').equals(idrequerimiento).delete();
+        await this.dexieService.deleteRequerimientoActivoFijoMenor(idrequerimiento);
+        break;
+      default:
+        await this.dexieService.deleteRequerimiento(idrequerimiento);
+    }
   }
 
   // Normaliza el código de ítem: rellena con ceros solo si es numérico;
