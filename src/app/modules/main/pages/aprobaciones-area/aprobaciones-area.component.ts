@@ -1619,6 +1619,10 @@ export class AprobacionesAreaComponent implements OnInit {
 
       let origenapp = 'app_logistica';
 
+      // ✅ idcultivo del parámetro del usuario (fallback de ReferenciaFiscal02)
+      const idcultivoParam =
+        (await this.dexieService.obtenerPrimeraConfiguracion())?.idcultivo ?? '';
+
       // ✅ CORRECCIÓN: Convertir almacén corto (001) a código completo (H001)
       let almacenCodigo = requerimientoCompleto.idalmacen || 'H001';
       console.log('🔍 DEBUG - Almacén del requerimiento:', almacenCodigo);
@@ -2137,8 +2141,8 @@ export class AprobacionesAreaComponent implements OnInit {
                 CampoReferencia: 'PL',
                 // ✅ ReferenciaFiscal01: codTurno de la maestra (INV28, etc.)
                 ReferenciaFiscal01: itemCodTurno,
-                // ✅ ReferenciaFiscal02: idfundo del requerimiento
-                ReferenciaFiscal02: sucursalFormateada,
+                // ✅ ReferenciaFiscal02: idcultivo (turno del item → ceco → parámetro)
+                ReferenciaFiscal02: itemTurno?.idcultivo ?? itemCeco?.idcultivo ?? idcultivoParam ?? '',
                 origen: origenapp,
               };
               

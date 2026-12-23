@@ -857,13 +857,13 @@ export class RequerimientosItemService {
     }
     const claves = new Set<string>();
     const existeDuplicado = this.requerimiento.detalle.some((d: any) => {
-      const key = `${d.codigo}-${d.turno || ''}`;
+      const key = `${d.codigo}-${d.turno || ''}-${d.activoFijo || d.activofijo || ''}`;
       if (claves.has(key)) return true;
       claves.add(key);
       return false;
     });
     if (existeDuplicado) {
-      this.alertService.showAlert('Validación', 'Existen lineas duplicadas con el mismo codigo y turno', 'warning');
+      this.alertService.showAlert('Validación', 'Existen lineas duplicadas con el mismo codigo, turno y activo', 'warning');
       return;
     }
     // El almacén es obligatorio para que el requerimiento viaje a SPRING
@@ -1957,6 +1957,16 @@ export class RequerimientosItemService {
       estado: 0,
       stockDisponible: this.stockActualLineaTemp,
     };
+    // Misma clave de unicidad que el SP: codigo + turno + activofijo
+    const keyNueva = `${nuevaLinea.codigo}-${nuevaLinea.turno || ''}-${nuevaLinea.activoFijo || ''}`;
+    const yaExiste = this.lineasTemporales.some((l: any, i: number) =>
+      i !== this.editingTempIndex &&
+      `${l.codigo}-${l.turno || ''}-${l.activoFijo || l.activofijo || ''}` === keyNueva,
+    );
+    if (yaExiste) {
+      this.alertService.showAlert('Validación', 'Ya existe una línea con el mismo código, turno y activo.', 'warning');
+      return;
+    }
     if (this.editingTempIndex >= 0) {
       this.lineasTemporales[this.editingTempIndex] = nuevaLinea;
       this.editingTempIndex = -1;
@@ -2236,7 +2246,8 @@ export class RequerimientosItemService {
               Sucursal: sucursalFormateada,
               CampoReferencia: this.SeleccionaTipoGasto || 'GA',
               ReferenciaFiscal01: turno?.codTurno ?? '',
-              ReferenciaFiscal02: sucursalFormateada,
+              // ✅ ReferenciaFiscal02: idcultivo (turno → ceco → parámetro)
+              ReferenciaFiscal02: turno?.idcultivo ?? ceco?.idcultivo ?? this.maestras.cultivoSeleccionado ?? '',
               origen: 'app_logistica',
             };
           }),
