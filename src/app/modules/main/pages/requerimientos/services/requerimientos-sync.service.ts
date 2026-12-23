@@ -62,6 +62,11 @@ export class RequerimientosSyncService implements OnDestroy {
           ? resp.resultado
           : [];
 
+      // Backfill: marca "fueEnviado" en registros sincronizados antes de existir
+      // este flag, para que la regla "no eliminar ya enviados" aplique también
+      // a datos históricos (sobrevive a la edición, que regresa estado a 0).
+      await this.marcarEnviadosExistentes();
+
       if (!listaServidor.length) return;
 
       await this.aplicarEstadosDesdeServidor(listaServidor);
@@ -127,7 +132,7 @@ export class RequerimientosSyncService implements OnDestroy {
         const registros = await tabla.where('idrequerimiento').equals(idrequerimiento).toArray();
         for (const local of registros) {
           if (local.estado !== 1) continue;
-          await tabla.update(local.id!, { estados: 'APROBADO', fechaAprobacion: now });
+          await tabla.update(local.id!, { estados: 'APROBADO', fechaAprobacion: now, fueEnviado: 1 });
         }
       } catch (error) {
         console.error(`❌ Error marcando aprobado localmente en tabla ${tabla.name}:`, error);
@@ -155,7 +160,7 @@ export class RequerimientosSyncService implements OnDestroy {
         const registros = await tabla.where('idrequerimiento').equals(idrequerimiento).toArray();
         for (const local of registros) {
           if (local.estado !== 1) continue;
-          const cambios: any = { estados: estado };
+          const cambios: any = { estados: estado, fueEnviado: 1 };
           if (estado === 'APROBADO') cambios.fechaAprobacion = now;
           await tabla.update(local.id!, cambios);
         }
@@ -203,6 +208,26 @@ export class RequerimientosSyncService implements OnDestroy {
         }
       } catch (error) {
         console.error(`❌ Error actualizando cantidad local en tabla ${tabla.name}:`, error);
+      }
+    }
+  }
+
+  /**
+   * Marca fueEnviado = 1 en todos los registros ya sincronizados (estado === 1)
+   * que aún no tengan el flag (datos creados antes de esta regla).
+   */
+  private async marcarEnviadosExistentes(): Promise<void> {
+    const tablas: any[] = [
+      this.dexieService.requerimientos,
+      this.dexieService.requerimientosCommodity,
+      this.dexieService.requerimientosActivoFijo,
+      this.dexieService.requerimientosActivoFijoMenor,
+    ];
+    for (const tabla of tablas) {
+      try {
+        await tabla.filter((r: any) => r.estado === 1 && r.fueEnviado !== 1).modify({ fueEnviado: 1 });
+      } catch (error) {
+        console.error(`❌ Error marcando fueEnviado en tabla ${tabla.name}:`, error);
       }
     }
   }

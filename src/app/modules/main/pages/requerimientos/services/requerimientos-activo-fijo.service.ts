@@ -157,11 +157,16 @@ export class RequerimientosActivoFijoService {
   }
 
   async eliminar(index: number) {
+    const req = this.requerimientosActivoFijo[index];
+    if (req?.estado === 1 || (req as any)?.fueEnviado === 1) {
+      this.alertService.showAlert('Atención', 'No se puede eliminar: el requerimiento ya fue sincronizado.', 'warning');
+      return;
+    }
     const confirmacion = await this.alertService.showConfirm('Confirmación', '¿Desea eliminar este requerimiento?', 'warning');
     if (!confirmacion) return;
     try {
-      const req = this.requerimientosActivoFijo[index];
-      await this.dexieService.deleteRequerimiento(req.idrequerimiento);
+      await this.dexieService.detallesActivoFijo.where('idrequerimiento').equals(req.idrequerimiento).delete();
+      await this.dexieService.deleteRequerimientoActivoFijo(req.idrequerimiento);
       this.requerimientosActivoFijo.splice(index, 1);
       this.contarContadores();
       this.alertService.showAlert('Éxito', 'Requerimiento eliminado correctamente.', 'success');
@@ -231,11 +236,14 @@ export class RequerimientosActivoFijoService {
         detalleActivoFijo: [...this.detallesActivoFijo],
       };
       if (this.modoEdicionActivoFijo) {
+        // Preservar "fueEnviado": la edición regresa estado a 0, pero si ya se
+        // sincronizó alguna vez no debe poder eliminarse.
+        const fueEnviado = (this.requerimientoActivoFijo as any).fueEnviado === 1 || this.requerimientoActivoFijo.estado === 1 ? 1 : 0;
         await this.dexieService.detallesActivoFijo.where('idrequerimiento').equals(reqAF.idrequerimiento).delete();
         await this.dexieService.requerimientosActivoFijo.where('idrequerimiento').equals(reqAF.idrequerimiento).delete();
-        await this.dexieService.requerimientosActivoFijo.put({ ...reqAF, modificado: 1 } as any);
+        await this.dexieService.requerimientosActivoFijo.put({ ...reqAF, modificado: 1, fueEnviado } as any);
         const idx = this.requerimientosActivoFijo.findIndex((r) => r.idrequerimiento === reqAF.idrequerimiento);
-        if (idx !== -1) this.requerimientosActivoFijo[idx] = { ...reqAF };
+        if (idx !== -1) this.requerimientosActivoFijo[idx] = { ...reqAF, fueEnviado };
         this.modoEdicionActivoFijo = false;
       } else {
         await this.dexieService.requerimientosActivoFijo.put(reqAF);
@@ -335,7 +343,7 @@ export class RequerimientosActivoFijoService {
       const idsConError: string[] = (resultado?.detalle || []).map((d: any) => d.id.split('-')[0]);
       const idsOk = pendientes.map((r) => r.idrequerimiento).filter((id) => !idsConError.includes(id));
       if (idsOk.length) {
-        await this.dexieService.requerimientosActivoFijo.where('idrequerimiento').anyOf(idsOk).modify({ estado: 1 });
+        await this.dexieService.requerimientosActivoFijo.where('idrequerimiento').anyOf(idsOk).modify({ estado: 1, fueEnviado: 1 });
       }
       this.alertService.showAlert(idsConError.length || omitidos.length ? 'Sincronización parcial' : 'Éxito',
         (idsConError.length ? `Sincronizados ${idsOk.length}, con error ${idsConError.length}` : 'Todos sincronizados') +
@@ -471,7 +479,7 @@ export class RequerimientosActivoFijoService {
             (omitidos.length ? `. Omitidos ${omitidos.length} sin líneas de detalle.` : ''),
             omitidos.length ? 'warning' : 'success');
           const ids = pendientes.map((p) => p.id!);
-          await Promise.all(ids.map((id) => this.dexieService.requerimientosActivoFijo.update(id, { estado: 1, modificado: 0 })));
+          await Promise.all(ids.map((id) => this.dexieService.requerimientosActivoFijo.update(id, { estado: 1, modificado: 0, fueEnviado: 1 })));
           await this.cargar();
           this.contarContadores();
         } else {

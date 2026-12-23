@@ -84,7 +84,9 @@
                       </span>
                     </td>
                     <td>
-                      <button class="btn btn-sm btn-danger" title="Eliminar requerimiento" (click)="eliminarCommodity(i)">
+                      <button class="btn btn-sm btn-danger" (click)="eliminarCommodity(i)"
+                        [disabled]="c.estado === 1 || c.fueEnviado === 1"
+                        [title]="c.estado === 1 || c.fueEnviado === 1 ? 'No se puede eliminar: ya fue sincronizado' : 'Eliminar requerimiento'">
                         <i class="icon-trash text-white"></i>
                       </button>
                     </td>
@@ -142,7 +144,9 @@
               <i class="icon icon-sync"></i> Sincronizar
             </button>
             <button *ngIf="modoItemPrincipal" class="btn btn-danger"
-              (click)="eliminarCommoditySelect(dataSelectedCommodity)" [disabled]="!verBotones">
+              (click)="eliminarCommoditySelect(dataSelectedCommodity)"
+              [disabled]="!verBotones || dataSelectedCommodity[0]?.estado === 1 || dataSelectedCommodity[0]?.fueEnviado === 1"
+              [title]="dataSelectedCommodity[0]?.estado === 1 || dataSelectedCommodity[0]?.fueEnviado === 1 ? 'No se puede eliminar: ya fue sincronizado' : 'Eliminar seleccionado'">
               <i class="icon icon-trash"></i>
             </button>
           </div>
