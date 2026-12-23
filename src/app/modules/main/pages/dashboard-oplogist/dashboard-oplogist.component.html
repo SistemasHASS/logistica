@@ -423,6 +423,9 @@
                 <tr>
                   <th>Código</th>
                   <th>Descripción</th>
+                  @if (detalleTieneActivo) {
+                    <th>Activo</th>
+                  }
                   <th class="text-end">Cantidad</th>
                   <th>Estado</th>
                 </tr>
@@ -432,6 +435,9 @@
                   <tr>
                     <td>{{ det.codigo }}</td>
                     <td>{{ det.descripcion }}</td>
+                    @if (detalleTieneActivo) {
+                      <td>{{ det.activofijo || det.activoFijo || '-' }}</td>
+                    }
                     <td class="text-end">{{ det.cantidad }}</td>
                     <td>
                       <span class="badge bg-secondary small">{{ det.estado || '-' }}</span>
