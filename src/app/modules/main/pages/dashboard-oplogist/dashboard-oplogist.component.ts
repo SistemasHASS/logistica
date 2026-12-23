@@ -341,6 +341,11 @@ export class DashboardOplogistComponent implements OnInit {
     return resultado;
   }
 
+  get detalleTieneActivo(): boolean {
+    return (this.requerimientoSeleccionado?.detalle ?? [])
+      .some((d: any) => !!(d.activofijo || d.activoFijo));
+  }
+
   verDetalle(req: any) {
     this.requerimientoSeleccionado = req;
     this.modalDetalleAbierto = true;
