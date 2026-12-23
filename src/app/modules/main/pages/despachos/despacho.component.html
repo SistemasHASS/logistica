@@ -287,6 +287,14 @@
                   <i class="bx bx-show"></i>
                   {{ c.estados === 'ATENCION_PARCIAL' ? 'Completar' : 'Ver' }}
                 </button>
+                <button class="btn btn-sm btn-req" (click)="verDetalleRequerimiento(c)"
+                        title="Ver requerimiento y distribución contable">
+                  <i class="bx bx-receipt"></i> Req.
+                </button>
+                <button class="btn btn-sm btn-cerrar-req" (click)="confirmarCierreRequerimiento(c)"
+                        title="Cerrar requerimiento (también cierra la requisición en SPRING)">
+                  <i class="bx bx-lock"></i> Cerrar
+                </button>
               </div>
             </td>
           </tr>
@@ -323,6 +331,12 @@
         <div class="mc-actions">
           <button class="btn btn-sm btn-ver" (click)="verDetalle(c)">
             <i class="bx bx-show"></i> {{ c.estados === 'ATENCION_PARCIAL' ? 'Completar' : 'Ver' }}
+          </button>
+          <button class="btn btn-sm btn-req" (click)="verDetalleRequerimiento(c)">
+            <i class="bx bx-receipt"></i> Req.
+          </button>
+          <button class="btn btn-sm btn-cerrar-req" (click)="confirmarCierreRequerimiento(c)">
+            <i class="bx bx-lock"></i> Cerrar
           </button>
         </div>
       </div>
@@ -493,7 +507,12 @@
     </div>
 
     <div class="modal-footer">
-      <button type="button" class="btn btn-accion-secundaria" (click)="cerrarModalAtencion()">Cerrar</button>
+      <button type="button" class="btn btn-cerrar-req" (click)="confirmarCierreRequerimiento(selected)"
+        [disabled]="procesandoAtencion"
+        title="Cerrar requerimiento sin atender (también cierra la requisición en SPRING)">
+        <i class="bx bx-lock"></i> Cerrar Req.
+      </button>
+      <button type="button" class="btn btn-accion-secundaria ms-2" (click)="cerrarModalAtencion()">Cerrar</button>
       <button type="button" class="btn btn-accion-primaria ms-2" (click)="registrarAtencion()"
         [disabled]="procesandoAtencion || !detalle.length || (selected?.estados || '').toString().toUpperCase().includes('DESPACHADO')">
         {{ procesandoAtencion ? 'Procesando...' : 'Registrar Atención' }}
@@ -612,6 +631,214 @@
     <div class="modal-footer">
       <button type="button" class="btn btn-accion-primaria" (click)="cerrarResumenBloque()">
         <i class="bx bx-check me-1"></i> Aceptar
+      </button>
+    </div>
+
+  </div>
+</div>
+
+<!-- =================== MODAL DETALLE REQUERIMIENTO + DISTRIBUCIÓN CONTABLE =================== -->
+<div class="despacho-modal-overlay" *ngIf="modalReqVisible" style="z-index:2100" (click)="cerrarModalReq()">
+  <div class="despacho-modal-box modal-req-box" (click)="$event.stopPropagation()">
+
+    <div class="modal-header">
+      <h5 class="modal-title">
+        <i class="bx bx-receipt me-1" style="color:#2563eb;"></i>
+        Detalle del Requerimiento
+        <span class="badge badge-primario ms-2">
+          {{ reqDetalleData?.cabecera?.requisicionNumero || reqDetalleFila?.RequisicionNumero || reqDetalleFila?.idrequerimiento }}
+        </span>
+        <span class="badge estado-chip ms-1"
+              [ngClass]="{
+                'chip-despachado': (reqDetalleFila?.estados || '').toString().toUpperCase().includes('DESPACHADO'),
+                'chip-pendiente': reqDetalleFila?.estados === 'APROBADO' || !reqDetalleFila?.estados,
+                'chip-parcial': reqDetalleFila?.estados === 'ATENCION_PARCIAL',
+                'chip-completa': reqDetalleFila?.estados === 'ATENCION_COMPLETA',
+                'chip-sin-stock': reqDetalleFila?.estados === 'SIN_STOCK'
+              }">
+          {{ reqDetalleFila?.estados === 'ATENCION_PARCIAL' ? 'ATENCIÓN PARCIAL' :
+             reqDetalleFila?.estados === 'SIN_STOCK' ? 'SIN STOCK' :
+             (reqDetalleFila?.estados || 'PENDIENTE') }}
+        </span>
+      </h5>
+      <button type="button" class="btn-close" (click)="cerrarModalReq()" aria-label="Cerrar"></button>
+    </div>
+
+    <div class="modal-body">
+
+      <!-- Loading -->
+      <div *ngIf="reqDetalleCargando" class="text-center py-4">
+        <div class="spinner-border" style="color:#2563eb" role="status"></div>
+        <div class="texto-descriptivo mt-2">Consultando detalle y distribución en SPRING...</div>
+      </div>
+
+      <!-- Error -->
+      <div *ngIf="!reqDetalleCargando && reqDetalleError" class="alert alert-danger py-2 mb-3">
+        <i class="bx bx-error-circle me-1"></i>{{ reqDetalleError }}
+      </div>
+
+      <ng-container *ngIf="!reqDetalleCargando && !reqDetalleError">
+
+        <!-- 1. Información general -->
+        <div class="req-seccion-titulo"><i class="bx bx-info-circle"></i> Información General</div>
+        <div class="req-info-grid">
+          <div class="req-info-item">
+            <div class="req-lbl">Solicitante</div>
+            <div class="req-val">{{ reqDetalleData?.cabecera?.nombreCreador || reqDetalleFila?.nombreCreador || obtenerNombreUsuario(reqDetalleFila) }}</div>
+          </div>
+          <div class="req-info-item">
+            <div class="req-lbl">Área</div>
+            <div class="req-val">{{ obtenerNombreArea(reqDetalleFila) }}</div>
+          </div>
+          <div class="req-info-item">
+            <div class="req-lbl">Almacén</div>
+            <div class="req-val">{{ reqDetalleData?.cabecera?.idalmacen || reqDetalleFila?.idalmacen || '-' }}</div>
+          </div>
+          <div class="req-info-item">
+            <div class="req-lbl">Fecha aprobación</div>
+            <div class="req-val">{{ reqDetalleData?.cabecera?.fechaAprobacion || (reqDetalleFila?.fechaAprobacion | date:'dd/MM/yyyy') || '-' }}</div>
+          </div>
+          <div class="req-info-item">
+            <div class="req-lbl">Clasificación</div>
+            <div class="req-val">{{ reqDetalleData?.cabecera?.idclasificacion || reqDetalleFila?.idclasificacion || '-' }} — {{ reqDetalleData?.cabecera?.itemtipo || '-' }}</div>
+          </div>
+          <div class="req-info-item">
+            <div class="req-lbl">Empresa / Sucursal</div>
+            <div class="req-val">{{ reqDetalleData?.cabecera?.ruc || reqDetalleFila?.ruc || '-' }} / {{ reqDetalleData?.cabecera?.idfundo || '-' }}</div>
+          </div>
+          <div class="req-info-item">
+            <div class="req-lbl">N° NS (SPRING)</div>
+            <div class="req-val" [class.text-muted]="!reqDetalleFila?.numeroNS">{{ reqDetalleFila?.numeroNS || '— sin despachar —' }}</div>
+          </div>
+          <div class="req-info-item">
+            <div class="req-lbl">Glosa</div>
+            <div class="req-val">{{ reqDetalleData?.cabecera?.glosa || reqDetalleFila?.glosa || '-' }}</div>
+          </div>
+        </div>
+
+        <!-- 2. Validación -->
+        <div class="req-seccion-titulo"><i class="bx bx-check-shield"></i> Validación del Requerimiento</div>
+        <div class="req-valid-panel">
+          <div class="req-valid-head">
+            <i class="bx bx-shield-quarter"
+               [style.color]="reqValidEstado === 'VALIDADO' ? '#10b981' : reqValidEstado === 'REVISAR' ? '#f59e0b' : '#ef4444'"></i>
+            {{ reqValidOkCount }} de {{ reqValidaciones.length }} validaciones correctas
+            <span class="badge ms-auto"
+                  [style.background]="reqValidEstado === 'VALIDADO' ? '#dcfce7' : reqValidEstado === 'REVISAR' ? '#fef3c7' : '#fee2e2'"
+                  [style.color]="reqValidEstado === 'VALIDADO' ? '#166534' : reqValidEstado === 'REVISAR' ? '#92400e' : '#991b1b'">
+              {{ reqValidEstado }}
+            </span>
+          </div>
+          <div class="req-valid-item" *ngFor="let v of reqValidaciones"
+               [class.req-valid-ok]="v.ok" [class.req-valid-warn]="!v.ok && v.nivel === 'warn'" [class.req-valid-err]="!v.ok && v.nivel === 'err'">
+            <i class="bx" [ngClass]="v.ok ? 'bx-check-circle' : v.nivel === 'err' ? 'bx-x-circle' : 'bx-error-circle'"></i>
+            {{ v.texto }}
+            <span class="req-valid-det">{{ v.detalle }}</span>
+          </div>
+        </div>
+
+        <!-- 3. Ítems -->
+        <div class="req-seccion-titulo"><i class="bx bx-package"></i> Ítems del Requerimiento</div>
+        <div class="table-responsive">
+          <table class="table table-sm table-striped table-hover align-middle tabla-req">
+            <thead class="table-light">
+              <tr>
+                <th style="width:40px">#</th>
+                <th>Código</th>
+                <th>Producto</th>
+                <th>UM</th>
+                <th class="text-end">Solicitado</th>
+                <th class="text-end">Atendido</th>
+                <th class="text-end">Pendiente</th>
+                <th>Centro Costo</th>
+                <th>Proyecto</th>
+                <th>Labor</th>
+                <th>Activo</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr *ngFor="let it of reqDetalleData?.detalle; let i = index">
+                <td>{{ i + 1 }}</td>
+                <td class="font-monospace">{{ it.codigo }}</td>
+                <td>{{ it.descripcion }}</td>
+                <td>{{ (it.unidad || '').trim() }}</td>
+                <td class="text-end">{{ it.cantidad | number:'1.0-2' }}</td>
+                <td class="text-end">{{ it.atendida | number:'1.0-2' }}</td>
+                <td class="text-end fw-semibold">{{ it.pendiente | number:'1.0-2' }}</td>
+                <td class="font-monospace">
+                  <span *ngIf="it.idcentrocosto">{{ it.idcentrocosto }}</span>
+                  <span *ngIf="!it.idcentrocosto" class="badge badge-err-req">sin ceco</span>
+                </td>
+                <td>{{ it.idproyecto || '—' }}</td>
+                <td class="font-monospace">
+                  <span *ngIf="it.idlabor || it.idturno">{{ it.idlabor || it.idturno }}</span>
+                  <span *ngIf="!it.idlabor && !it.idturno" class="badge badge-warn-req">sin labor</span>
+                </td>
+                <td class="font-monospace">{{ it.activofijo || '—' }}</td>
+              </tr>
+              <tr *ngIf="!reqDetalleData?.detalle?.length">
+                <td colspan="11" class="text-center texto-descriptivo py-3">Sin ítems</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- 4. Distribución contable -->
+        <div class="req-seccion-titulo"><i class="bx bx-table"></i> Distribución Contable</div>
+        <div class="alert alert-warning py-2 mb-2" *ngIf="!reqDetalleData?.distribucion?.length">
+          <i class="bx bx-error-circle me-1"></i>
+          No hay distribución contable registrada en SPRING para esta requisición.
+        </div>
+        <div class="table-responsive" *ngIf="reqDetalleData?.distribucion?.length">
+          <table class="table table-sm table-striped align-middle tabla-req">
+            <thead class="table-light">
+              <tr>
+                <th>Sec</th>
+                <th>Ítem</th>
+                <th>Cuenta (Account)</th>
+                <th>AFE</th>
+                <th>C. Costo Destino</th>
+                <th class="text-end">Monto %</th>
+                <th>Sucursal</th>
+                <th>Ref. Fiscal 01</th>
+                <th>Ref. Fiscal 02</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr *ngFor="let d of reqDetalleData?.distribucion">
+                <td>{{ d.secuencia }}</td>
+                <td class="font-monospace">{{ (d.item || '').trim() || '—' }}<br>
+                  <small class="texto-descriptivo">{{ d.descripcionItem }}</small></td>
+                <td class="font-monospace">{{ (d.account || '').trim() || '—' }}</td>
+                <td class="font-monospace">{{ (d.afe || '').trim() || '—' }}</td>
+                <td class="font-monospace">{{ (d.centroCostoDestino || '').trim() || '—' }}</td>
+                <td class="text-end">{{ d.monto | number:'1.0-2' }}</td>
+                <td class="font-monospace">{{ (d.sucursal || '').trim() || '—' }}</td>
+                <td class="font-monospace">{{ (d.referenciaFiscal01 || '').trim() || '—' }}</td>
+                <td class="font-monospace">{{ (d.referenciaFiscal02 || '').trim() || '—' }}</td>
+              </tr>
+            </tbody>
+            <tfoot>
+              <tr class="dist-total-row">
+                <td colspan="5" class="text-end">Total distribución</td>
+                <td class="text-end">{{ reqDistMontoTotal | number:'1.0-2' }}</td>
+                <td colspan="3"></td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+
+      </ng-container>
+    </div>
+
+    <div class="modal-footer">
+      <span class="me-auto texto-descriptivo small">
+        <i class="bx bx-user-check me-1"></i> Vista de validación para usuario de almacén — solo lectura
+      </span>
+      <button type="button" class="btn btn-accion-secundaria" (click)="cerrarModalReq()">Cerrar</button>
+      <button type="button" class="btn btn-accion-primaria ms-2" (click)="irAAtencionDesdeReq()"
+              *ngIf="!(reqDetalleFila?.estados || '').toString().toUpperCase().includes('DESPACHADO')">
+        <i class="bx bx-show me-1"></i>Ir a Atención
       </button>
     </div>
 

@@ -425,6 +425,14 @@ export class DespachoComponent implements OnInit {
   /** Lista de despachos realizados (del SP listar-despachos); alimenta el KPI y su modal. */
   despachosRealizados: any[] = [];
 
+  // ── Modal Detalle Requerimiento + Distribución Contable (solo lectura) ────
+  modalReqVisible = false;
+  reqDetalleFila: any = null;        // fila de la tabla (fallback de cabecera)
+  reqDetalleData: { cabecera: any; detalle: any[]; distribucion: any[] } | null = null;
+  reqDetalleCargando = false;
+  reqDetalleError = '';
+  reqValidaciones: { ok: boolean; nivel: 'err' | 'warn'; texto: string; detalle: string }[] = [];
+
   // ── Selección masiva ──────────────────────────────────────────────────────
   selectedRows: any[] = [];
 
@@ -735,6 +743,136 @@ export class DespachoComponent implements OnInit {
         5000
       );
     }
+  }
+
+  // ============ MODAL DETALLE REQUERIMIENTO + DISTRIBUCIÓN (solo lectura) ====
+
+  verDetalleRequerimiento(r: any) {
+    this.reqDetalleFila = r;
+    this.reqDetalleData = null;
+    this.reqDetalleError = '';
+    this.reqValidaciones = [];
+    this.reqDetalleCargando = true;
+    this.modalReqVisible = true;
+
+    this.despachosService
+      .obtenerDetalleRequerimientoCompleto({
+        idrequerimiento: r.idrequerimiento,
+        requisicionNumero: r.RequisicionNumero || '',
+        ruc: r.ruc || this.usuario?.ruc || '',
+      })
+      .subscribe({
+        next: (resp: any) => {
+          const data = Array.isArray(resp) ? resp[0] : resp;
+          this.reqDetalleData = {
+            cabecera: data?.cabecera || null,
+            detalle: this.parseJsonField(data?.detalle).map((d: any) => {
+              const atendida = this.atendidaReal(r.idrequerimiento, d.codigo, d.atendida);
+              return { ...d, atendida, pendiente: Math.max(0, (Number(d.cantidad) || 0) - atendida) };
+            }),
+            distribucion: this.parseJsonField(data?.distribucion),
+          };
+          this.reqDetalleCargando = false;
+          this.reqValidaciones = this.construirValidacionesReq(this.reqDetalleData);
+        },
+        error: () => {
+          this.reqDetalleCargando = false;
+          this.reqDetalleError =
+            'No se pudo obtener el detalle del requerimiento. Intente nuevamente.';
+        },
+      });
+  }
+
+  cerrarModalReq() {
+    this.modalReqVisible = false;
+    this.reqDetalleFila = null;
+    this.reqDetalleData = null;
+    this.reqDetalleError = '';
+    this.reqValidaciones = [];
+  }
+
+  /** Desde el modal de detalle: abre el modal de atención de la misma fila. */
+  irAAtencionDesdeReq() {
+    const fila = this.reqDetalleFila;
+    this.cerrarModalReq();
+    if (fila) setTimeout(() => this.verDetalle(fila), 150);
+  }
+
+  private parseJsonField(v: any): any[] {
+    if (Array.isArray(v)) return v;
+    if (typeof v === 'string' && v.trim()) {
+      try { const p = JSON.parse(v); return Array.isArray(p) ? p : []; } catch { return []; }
+    }
+    return [];
+  }
+
+  /** Checklist de validación de la info del requerimiento para almacén. */
+  private construirValidacionesReq(data: {
+    detalle: any[]; distribucion: any[];
+  }): { ok: boolean; nivel: 'err' | 'warn'; texto: string; detalle: string }[] {
+    const detalle = data?.detalle || [];
+    const dist = data?.distribucion || [];
+    const n = detalle.length;
+    const tiene = (v: any) => (v || '').toString().trim() !== '';
+
+    const conCeco  = detalle.filter(d => tiene(d.idcentrocosto)).length;
+    const conLabor = detalle.filter(d => tiene(d.idlabor) || tiene(d.idturno)).length;
+    const conProy  = detalle.filter(d => tiene(d.idproyecto)).length;
+    const sinCeco  = detalle.filter(d => !tiene(d.idcentrocosto))
+                           .map(d => `${d.codigo} — ${d.descripcion || ''}`.trim());
+    const sinLabor = detalle.filter(d => !tiene(d.idlabor) && !tiene(d.idturno))
+                            .map(d => `${d.codigo} — ${d.descripcion || ''}`.trim());
+    const sinCuenta = dist.filter(d => !tiene(d.account)).length;
+    const sinAfe    = dist.filter(d => !tiene(d.afe)).length;
+    const sumaMonto = dist.reduce((s, d) => s + (Number(d.monto) || 0), 0);
+
+    return [
+      {
+        ok: n > 0 && conCeco === n, nivel: 'err',
+        texto: 'Todos los ítems tienen centro de costo asignado',
+        detalle: conCeco === n ? `${conCeco}/${n} ítems` : `Falta: ${sinCeco.join(', ')}`,
+      },
+      {
+        ok: dist.length > 0, nivel: 'err',
+        texto: 'Distribución contable registrada en SPRING',
+        detalle: dist.length ? `${dist.length} líneas` : 'Sin distribución en SPRING',
+      },
+      {
+        ok: dist.length > 0 && sinCuenta === 0, nivel: 'err',
+        texto: 'Todas las líneas tienen cuenta contable (Account)',
+        detalle: dist.length ? (sinCuenta ? `${sinCuenta} línea(s) sin cuenta` : `${dist.length}/${dist.length} con cuenta`) : 'N/A',
+      },
+      {
+        ok: dist.length > 0 && sumaMonto > 0, nivel: 'err',
+        texto: 'Distribución con monto asignado',
+        detalle: dist.length ? `Total: ${sumaMonto.toFixed(2)}%` : 'N/A',
+      },
+      {
+        ok: n === 0 || conLabor === n, nivel: 'warn',
+        texto: 'Todos los ítems tienen labor / turno informado',
+        detalle: conLabor === n ? `${conLabor}/${n} ítems` : `Sin labor: ${sinLabor.join(', ')}`,
+      },
+      {
+        ok: n === 0 || (conProy === n && sinAfe === 0), nivel: 'warn',
+        texto: 'Proyecto / AFE informado en la distribución',
+        detalle: n === 0 ? 'Sin ítems' : (sinAfe ? `${sinAfe} línea(s) sin AFE` : `${conProy}/${n} ítems con proyecto`),
+      },
+    ];
+  }
+
+  get reqValidOkCount(): number {
+    return this.reqValidaciones.filter(v => v.ok).length;
+  }
+
+  get reqValidEstado(): 'VALIDADO' | 'REVISAR' | 'CON ERRORES' {
+    if (this.reqValidaciones.some(v => !v.ok && v.nivel === 'err')) return 'CON ERRORES';
+    if (this.reqValidaciones.some(v => !v.ok && v.nivel === 'warn')) return 'REVISAR';
+    return 'VALIDADO';
+  }
+
+  get reqDistMontoTotal(): number {
+    return (this.reqDetalleData?.distribucion || [])
+      .reduce((s: number, d: any) => s + (Number(d.monto) || 0), 0);
   }
 
   /**
@@ -2204,7 +2342,7 @@ export class DespachoComponent implements OnInit {
           const todosEnDexie = await this.dexieService.requerimientos.toArray();
           const idsEspeciales = new Set(
             todosEnDexie
-              .filter((r: any) => ['SIN_STOCK', 'ATENCION_PARCIAL', 'ATENCION_COMPLETA'].includes(r.estados)
+              .filter((r: any) => ['SIN_STOCK', 'ATENCION_PARCIAL', 'ATENCION_COMPLETA', 'CERRADO'].includes(r.estados)
                 || (r.estados || '').toString().toUpperCase().includes('DESPACHADO'))
               .map((r: any) => r.idrequerimiento)
           );
@@ -2526,18 +2664,91 @@ export class DespachoComponent implements OnInit {
   }
 
   /**
-   * Opción 4: Cerrar saldo - cerrar el requerimiento
+   * Opción 4: Cerrar saldo - cerrar el requerimiento (persiste en BD + SPRING)
    */
   private async manejarOpcionCerrarSaldo(itemsFaltantes: any[]) {
-    try {
-      // Actualizar estado del requerimiento a cerrado
-      await this.actualizarEstadoRequerimiento('CERRADO');
+    await this.ejecutarCierreRequerimiento(this.selected, 'Cierre por falta de stock');
+  }
 
-      this.alertService.showAlertAcept(
-        'Requerimiento Cerrado',
-        'El requerimiento ha sido cerrado por falta de stock.',
-        'info',
+  /**
+   * Botón "Cerrar Req." de la tabla / modal de atención.
+   * Pide el motivo y ejecuta el cierre en BD + SPRING.
+   */
+  async confirmarCierreRequerimiento(req: any) {
+    if (!req) return;
+
+    const est = (req.estados || '').toString().toUpperCase();
+    if (est && !['APROBADO', 'SIN_STOCK', 'ATENCION_PARCIAL'].includes(est)) {
+      this.alertService.showAlert(
+        'Aviso',
+        'Solo se pueden cerrar requerimientos pendientes de atención.',
+        'warning',
       );
+      return;
+    }
+
+    const numReq = req.RequisicionNumero || req.numero || `REQ-${req.idrequerimiento}`;
+    const motivo = await this.alertService.showPrompt(
+      'Cerrar requerimiento',
+      `Se cerrará el requerimiento <b>${numReq}</b> y su requisición en SPRING (Estado CE).<br><br>Motivo del cierre:`,
+    );
+    if (motivo === null) return;
+
+    await this.ejecutarCierreRequerimiento(req, motivo);
+  }
+
+  /**
+   * Cierra el requerimiento en BD (LOGISTICA_cerrarRequerimiento):
+   * estados='CERRADO' en logistica_req y Estado='CE' en la
+   * requisición de SPRING (WH_Requisiciones / WH_RequisicionDetalle).
+   * Al cerrar, el requerimiento sale de la bandeja de despachos y
+   * ya no vuelve a aparecer en la sincronización.
+   */
+  private async ejecutarCierreRequerimiento(req: any, motivo: string) {
+    if (!req?.idrequerimiento) return;
+
+    try {
+      const resp: any = await firstValueFrom(
+        this.requerimientosService.cerrarRequerimiento({
+          idrequerimiento: req.idrequerimiento,
+          usuario: this.usuario?.documentoidentidad || '',
+          motivo: motivo || 'Cierre manual por almacén',
+          ruc: this.usuario?.ruc || req.ruc || '',
+        }),
+      );
+
+      const reg = Array.isArray(resp) ? resp[0] : resp;
+      if (reg?.success === 1 || reg?.success === true || reg?.resultado === 'OK') {
+        const local = await this.dexieService.requerimientos
+          .where('idrequerimiento')
+          .equals(req.idrequerimiento)
+          .first();
+        if (local) {
+          local.estados = 'CERRADO';
+          await this.dexieService.requerimientos.put(local);
+        }
+        req.estados = 'CERRADO';
+        this.cerrarModalAtencion();
+        await this.cargarRequerimientosAprobados();
+
+        const springMsg =
+          reg?.estadoSpring === 'CERRADO'
+            ? 'La requisición en SPRING quedó cerrada (Estado CE).'
+            : reg?.estadoSpring === 'NO_MIGRADO'
+              ? 'El requerimiento aún no estaba migrado a SPRING.'
+              : `SPRING: ${reg?.estadoSpring || 'sin confirmar'}`;
+
+        this.alertService.showAlertAcept(
+          'Requerimiento Cerrado',
+          `${reg?.mensaje || 'Cerrado correctamente.'}<br>${springMsg}`,
+          'success',
+        );
+      } else {
+        this.alertService.showAlertError(
+          'Error',
+          reg?.mensaje || 'No se pudo cerrar el requerimiento',
+        );
+      }
     } catch (err: any) {
       console.error('Error cerrando requerimiento:', err);
       this.alertService.showAlertError(

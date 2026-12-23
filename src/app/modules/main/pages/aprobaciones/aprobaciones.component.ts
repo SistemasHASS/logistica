@@ -614,6 +614,10 @@ export class AprobacionesComponent {
     }
 
     let origenapp = 'app_logistica';
+
+    // ✅ idcultivo del parámetro del usuario (fallback de ReferenciaFiscal02)
+    const idcultivoParam =
+      (await this.dexieService.obtenerPrimeraConfiguracion())?.idcultivo ?? '';
     let comprasAlmacenFlag;
     if (req.itemtipo === 'TRANSFERENCIA' || req.itemtipo === 'CONSUMO') {
       comprasAlmacenFlag = 'A';
@@ -825,8 +829,8 @@ export class AprobacionesComponent {
               CampoReferencia: req.referenciaGasto ?? 'GA',
               // ✅ ReferenciaFiscal01: codTurno de la maestra (INV28, etc.)
               ReferenciaFiscal01: turnoAprob?.codTurno ?? '',
-              // ✅ ReferenciaFiscal02: idfundo del requerimiento
-              ReferenciaFiscal02: sucursalFormateada,
+              // ✅ ReferenciaFiscal02: idcultivo (turno → ceco → parámetro)
+              ReferenciaFiscal02: turnoAprob?.idcultivo ?? cecoParaDistribucion?.idcultivo ?? idcultivoParam ?? '',
               origen: origenapp
             }
           ]
