@@ -1,0 +1,558 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mockup — Despachos: Detalle de Requerimiento + Distribución Contable</title>
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+<link href="https://unpkg.com/boxicons@2.1.4/css/boxicons.min.css" rel="stylesheet">
+<style>
+  :root {
+    --azul: #2563eb;
+    --texto: #2a2f45;
+    --muted: #6b7280;
+    --borde: #e5e7eb;
+  }
+  body { background: #f3f4f6; font-family: 'Segoe UI', system-ui, sans-serif; color: var(--texto); }
+  .titulo-pagina { font-weight: 600; color: var(--texto); }
+
+  /* ---------- KPI cards (réplica) ---------- */
+  .kpi-card {
+    background: #fff; border-radius: 12px; padding: .75rem .9rem;
+    display: flex; align-items: center; gap: .7rem;
+    box-shadow: 0 1px 3px rgba(0,0,0,.08); height: 100%; cursor: pointer;
+  }
+  .kpi-icon {
+    width: 40px; height: 40px; border-radius: 10px; flex-shrink: 0;
+    display: flex; align-items: center; justify-content: center;
+    color: #fff; font-size: 1.25rem;
+  }
+  .kpi-label { font-weight: 600; font-size: .82rem; }
+  .kpi-sub { color: var(--muted); font-size: .70rem; }
+  .kpi-value { margin-left: auto; font-size: 1.5rem; font-weight: 700; color: var(--texto); }
+  .kpi-pendientes .kpi-icon { background: #ef4444; }
+  .kpi-parciales  .kpi-icon { background: #f59e0b; }
+  .kpi-sin-stock  .kpi-icon { background: #f59e0b; }
+  .kpi-atendidos  .kpi-icon { background: #10b981; }
+  .kpi-total      .kpi-icon { background: #10b981; }
+
+  .tabla-card { border: none; border-radius: 12px; }
+
+  /* ---------- Botones (réplica) ---------- */
+  .btn-ver {
+    background: var(--azul); color: #fff; border: none;
+    border-radius: 8px; font-size: .8rem; padding: .3rem .7rem;
+  }
+  .btn-ver:hover { background: #1d4ed8; color: #fff; }
+
+  /* NUEVO botón propuesto */
+  .btn-req {
+    background: #fff; color: var(--azul); border: 1px solid var(--azul);
+    border-radius: 8px; font-size: .8rem; padding: .3rem .7rem;
+  }
+  .btn-req:hover { background: #eff6ff; color: var(--azul); }
+
+  /* ---------- Chips de estado (réplica) ---------- */
+  .estado-chip { font-size: .72rem; font-weight: 600; border-radius: 999px; padding: .25rem .7rem; }
+  .chip-despachado { background: #10b981 !important; color: #fff !important; }
+  .chip-pendiente  { background: #fbbf24 !important; color: #1f2937 !important; }
+  .chip-parcial    { background: #60a5fa !important; color: #fff !important; }
+  .chip-sin-stock  { background: #f39c12 !important; color: #fff !important; }
+
+  .badge-primario { background: var(--azul); color: #fff; border-radius: 8px; font-size: .85rem; }
+
+  /* ---------- Modal (réplica despacho-modal) ---------- */
+  .mock-overlay {
+    position: fixed; inset: 0; background: rgba(17,24,39,.55);
+    display: none; align-items: center; justify-content: center; z-index: 2000; padding: 1rem;
+  }
+  .mock-overlay.visible { display: flex; }
+  .mock-modal {
+    background: #fff; border-radius: 14px; width: 100%; max-width: 1080px;
+    max-height: 92vh; display: flex; flex-direction: column;
+    box-shadow: 0 20px 60px rgba(0,0,0,.3); overflow: hidden;
+  }
+  .mock-modal .modal-header { padding: .9rem 1.25rem; border-bottom: 1px solid var(--borde); }
+  .mock-modal .modal-body   { padding: 1rem 1.25rem; overflow-y: auto; }
+  .mock-modal .modal-footer { padding: .75rem 1.25rem; border-top: 1px solid var(--borde); }
+
+  /* ---------- Bloques del modal ---------- */
+  .info-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: .5rem .9rem; }
+  .info-item .lbl { font-size: .68rem; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+  .info-item .val { font-size: .9rem; font-weight: 600; }
+
+  .seccion-titulo {
+    font-size: .78rem; font-weight: 700; text-transform: uppercase;
+    letter-spacing: .05em; color: var(--muted); margin: 1.1rem 0 .5rem;
+    display: flex; align-items: center; gap: .4rem;
+  }
+  .seccion-titulo:first-child { margin-top: 0; }
+  .seccion-titulo i { color: var(--azul); font-size: 1rem; }
+
+  .valid-panel { border: 1px solid var(--borde); border-radius: 10px; overflow: hidden; }
+  .valid-head {
+    display: flex; align-items: center; gap: .6rem; padding: .55rem .9rem;
+    background: #f8fafc; border-bottom: 1px solid var(--borde); font-weight: 600; font-size: .85rem;
+  }
+  .valid-item {
+    display: flex; align-items: center; gap: .55rem; padding: .45rem .9rem;
+    font-size: .85rem; border-bottom: 1px solid #f1f5f9;
+  }
+  .valid-item:last-child { border-bottom: none; }
+  .valid-item i { font-size: 1.1rem; }
+  .valid-ok   i { color: #10b981; }
+  .valid-warn i { color: #f59e0b; }
+  .valid-err  i { color: #ef4444; }
+  .valid-item .detalle { margin-left: auto; font-size: .75rem; color: var(--muted); }
+
+  table.mock { font-size: .82rem; }
+  table.mock th { font-size: .72rem; text-transform: uppercase; letter-spacing: .03em; color: var(--muted); background: #f8fafc; white-space: nowrap; }
+  table.mock td { vertical-align: middle; }
+  .num { text-align: right; font-variant-numeric: tabular-nums; }
+  .mono { font-family: 'Consolas', monospace; font-size: .8rem; }
+
+  .dist-total { background: #eff6ff; font-weight: 600; font-size: .78rem; color: #1e40af; }
+
+  /* ---------- Anotaciones del mockup ---------- */
+  .mock-banner {
+    position: sticky; top: 0; z-index: 3000;
+    background: #1e293b; color: #e2e8f0; font-size: .78rem;
+    padding: .45rem 1rem; display: flex; align-items: center; gap: .6rem; flex-wrap: wrap;
+  }
+  .mock-banner code { background: #334155; padding: .05rem .4rem; border-radius: 4px; }
+  .tag-nuevo {
+    display: inline-block; background: #dcfce7; color: #166534;
+    font-size: .62rem; font-weight: 700; border-radius: 4px;
+    padding: .05rem .35rem; vertical-align: middle; letter-spacing: .03em;
+  }
+</style>
+</head>
+<body>
+
+<div class="mock-banner">
+  <i class="bx bx-desktop"></i>
+  <strong>MOCKUP interactivo</strong> — pulsa <code>Req.</code> en cualquier fila para abrir el detalle del requerimiento con su distribución contable (datos de ejemplo)
+</div>
+
+<!-- =================== PÁGINA =================== -->
+<div class="container-fluid py-3">
+  <h4 class="mb-3 titulo-pagina">Lista de Despachos</h4>
+
+  <div class="row g-3 mb-3" id="kpiRow"></div>
+
+  <div class="card shadow-sm p-3 mb-3 tabla-card">
+    <div class="row g-2 mb-2 align-items-center">
+      <div class="col-12 col-md-2">
+        <input type="text" class="form-control" id="filtroReq" placeholder="Filtrar por Requisición">
+      </div>
+      <div class="col-12 col-md-3"><input type="text" class="form-control" placeholder="Desde" readonly value="01/12/2025"></div>
+      <div class="col-12 col-md-3"><input type="text" class="form-control" placeholder="Hasta" readonly value="23/12/2025"></div>
+      <div class="col-12 col-md-3"><button class="btn btn-ver" id="btnBuscar">Buscar</button></div>
+    </div>
+    <div class="text-muted small mb-2">Total: <span id="totalRegs">0</span> registros</div>
+
+    <div class="table-responsive">
+      <table class="table table-sm table-striped align-middle mock">
+        <thead>
+          <tr>
+            <th style="width:50px"><input type="checkbox" class="form-check-input"></th>
+            <th>#</th><th>N° Requisición</th><th>Fecha Despacho</th><th>Almacén</th>
+            <th>Usuario</th><th>Área</th><th>Producto</th><th>Estado</th>
+            <th class="text-center">Acciones <span class="tag-nuevo">NUEVO</span></th>
+          </tr>
+        </thead>
+        <tbody id="tablaBody"></tbody>
+      </table>
+    </div>
+    <div id="sinRegistros" class="text-center text-muted py-4" style="display:none">No hay registros</div>
+  </div>
+</div>
+
+<!-- =================== MODAL PROPUESTO =================== -->
+<div class="mock-overlay" id="modalOverlay">
+  <div class="mock-modal">
+
+    <div class="modal-header d-flex align-items-center">
+      <h5 class="modal-title mb-0">
+        <i class="bx bx-receipt me-1" style="color:var(--azul)"></i>
+        Detalle del Requerimiento
+        <span class="badge badge-primario ms-2" id="mNumero"></span>
+        <span class="badge estado-chip ms-1" id="mEstado"></span>
+      </h5>
+      <button type="button" class="btn-close ms-auto" id="mCerrar"></button>
+    </div>
+
+    <div class="modal-body">
+
+      <!-- 1. Datos generales -->
+      <div class="seccion-titulo"><i class="bx bx-info-circle"></i> Información General</div>
+      <div class="info-grid">
+        <div class="info-item"><div class="lbl">Solicitante</div><div class="val" id="mSolicitante"></div></div>
+        <div class="info-item"><div class="lbl">Área</div><div class="val" id="mArea"></div></div>
+        <div class="info-item"><div class="lbl">Almacén</div><div class="val" id="mAlmacen"></div></div>
+        <div class="info-item"><div class="lbl">Fecha aprobación</div><div class="val" id="mFecha"></div></div>
+        <div class="info-item"><div class="lbl">Clasificación</div><div class="val" id="mClasif"></div></div>
+        <div class="info-item"><div class="lbl">Empresa / Sucursal</div><div class="val" id="mEmpresa"></div></div>
+        <div class="info-item"><div class="lbl">N° NS (SPRING)</div><div class="val" id="mNS"></div></div>
+        <div class="info-item"><div class="lbl">Glosa</div><div class="val" id="mGlosa"></div></div>
+      </div>
+
+      <!-- 2. Validación -->
+      <div class="seccion-titulo">
+        <i class="bx bx-check-shield"></i> Validación del Requerimiento
+        <span class="tag-nuevo">NUEVO</span>
+      </div>
+      <div class="valid-panel">
+        <div class="valid-head">
+          <i class="bx bx-shield-quarter" id="validIcon"></i>
+          <span id="validResumen"></span>
+          <span class="badge ms-auto" id="validBadge"></span>
+        </div>
+        <div id="validLista"></div>
+      </div>
+
+      <!-- 3. Ítems -->
+      <div class="seccion-titulo"><i class="bx bx-package"></i> Ítems del Requerimiento</div>
+      <div class="table-responsive">
+        <table class="table table-sm table-striped table-hover align-middle mock">
+          <thead>
+            <tr>
+              <th>#</th><th>Código</th><th>Producto</th><th>UM</th>
+              <th class="num">Solicitado</th><th class="num">Atendido</th><th class="num">Pendiente</th>
+              <th>Centro Costo</th><th>Proyecto</th><th>Labor</th>
+            </tr>
+          </thead>
+          <tbody id="mItems"></tbody>
+        </table>
+      </div>
+
+      <!-- 4. Distribución contable -->
+      <div class="seccion-titulo">
+        <i class="bx bx-table"></i> Distribución Contable
+        <span class="tag-nuevo">NUEVO</span>
+      </div>
+      <div class="table-responsive">
+        <table class="table table-sm table-striped align-middle mock">
+          <thead>
+            <tr>
+              <th>Sec</th><th>Ítem</th><th>Cuenta (Account)</th><th>AFE</th>
+              <th>C. Costo Destino</th><th class="num">Monto %</th>
+              <th>Sucursal</th><th>Ref. Fiscal 01 (Turno)</th><th>Ref. Fiscal 02 (Cultivo)</th>
+            </tr>
+          </thead>
+          <tbody id="mDist"></tbody>
+          <tfoot>
+            <tr class="dist-total">
+              <td colspan="5" class="text-end">Total distribución</td>
+              <td class="num" id="mDistTotal"></td><td colspan="3"></td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+
+    </div>
+
+    <div class="modal-footer d-flex">
+      <div class="me-auto text-muted small">
+        <i class="bx bx-user-check me-1"></i> Vista de validación para usuario de almacén — solo lectura
+      </div>
+      <button type="button" class="btn btn-outline-secondary" id="mCerrar2">Cerrar</button>
+      <button type="button" class="btn btn-ver ms-2" id="mIrAtencion"><i class="bx bx-show me-1"></i>Ir a Atención</button>
+    </div>
+
+  </div>
+</div>
+
+<script>
+/* ============================================================
+   DATOS DE EJEMPLO (simulan logistica_req + logistica_dreq)
+   ============================================================ */
+const DESPACHOS = [
+  {
+    numero: '00012345', fecha: '18/12/2025', almacen: 'ALM-01', usuario: 'J. Pérez',
+    solicitante: 'Juan Pérez Ramos', area: 'AGRICOLA — CAMPO',
+    producto: 'GUANTES NITRILO TALLA M', estado: 'APROBADO',
+    clasificacion: 'STO — Consumo', empresa: '000008', sucursal: '0801', ns: null,
+    glosa: 'EPP personal de campo, campaña diciembre',
+    items: [
+      { codigo: '15002310', descripcion: 'GUANTES NITRILO TALLA M', um: 'UND', cantidad: 50, atendida: 0, ceco: '25301001', cuenta: '951110101', afe: '2010450', proyecto: '2010450', labor: 'L0420', turno: 'INV28', cultivo: 'AR01' },
+      { codigo: '23018871', descripcion: 'RODAMIENTO 6204-2RS',     um: 'UND', cantidad: 8,  atendida: 4, ceco: '25301001', cuenta: '951110101', afe: '2010450', proyecto: '2010450', labor: null,    turno: null,    cultivo: 'AR01' },
+      { codigo: '11045520', descripcion: 'BOTIN SEGURIDAD T42',     um: 'UND', cantidad: 12, atendida: 0, ceco: '25301001', cuenta: '951110101', afe: '2010450', proyecto: '2010450', labor: 'L0420', turno: 'INV28', cultivo: 'AR01' },
+    ],
+  },
+  {
+    numero: '00012346', fecha: '18/12/2025', almacen: 'ALM-01', usuario: 'M. Torres',
+    solicitante: 'María Torres Vega', area: 'MANTENIMIENTO',
+    producto: 'RODAMIENTO 6204-2RS', estado: 'ATENCION_PARCIAL',
+    clasificacion: 'STO — Consumo', empresa: '000008', sucursal: '0801', ns: null,
+    glosa: 'Repuestos bomba de riego sector 4',
+    items: [
+      { codigo: '23018871', descripcion: 'RODAMIENTO 6204-2RS', um: 'UND', cantidad: 8,  atendida: 4, ceco: '25402001', cuenta: '951110201', afe: '2010450', proyecto: '2010450', labor: 'L0510', turno: 'INV28', cultivo: 'AR01' },
+      { codigo: '23019900', descripcion: 'CORREA V-BELT A-68',  um: 'UND', cantidad: 4,  atendida: 0, ceco: '25402001', cuenta: null,         afe: '2010450', proyecto: '2010450', labor: 'L0510', turno: 'INV28', cultivo: 'AR01' },
+    ],
+  },
+  {
+    numero: '00012352', fecha: '19/12/2025', almacen: 'ALM-02', usuario: 'R. Díaz',
+    solicitante: 'Rosa Díaz Luna', area: 'PACKING',
+    producto: 'CAJA EMBALAJE 5KG', estado: 'SIN_STOCK',
+    clasificacion: 'CMP — Compra', empresa: '000008', sucursal: '0801', ns: null,
+    glosa: 'Material de embalaje exportación',
+    items: [
+      { codigo: '33071200', descripcion: 'CAJA EMBALAJE 5KG',    um: 'UND', cantidad: 500, atendida: 0, ceco: '27103001', cuenta: '933210501', afe: '2010450', proyecto: '2010450', labor: 'L0780', turno: 'NAR01', cultivo: 'AR02' },
+      { codigo: '33071215', descripcion: 'LAMINA SEPARADORA 5KG', um: 'UND', cantidad: 500, atendida: 0, ceco: '27103001', cuenta: '933210501', afe: '2010450', proyecto: '2010450', labor: 'L0780', turno: 'NAR01', cultivo: 'AR02' },
+    ],
+  },
+  {
+    numero: '00012358', fecha: '20/12/2025', almacen: 'ALM-01', usuario: 'J. Pérez',
+    solicitante: 'Juan Pérez Ramos', area: 'AGRICOLA — CAMPO',
+    producto: 'FUNGICIDA MANCOZEB 80%', estado: 'DESPACHADO',
+    clasificacion: 'STO — Consumo', empresa: '000008', sucursal: '0801', ns: 'NS-0099887',
+    glosa: 'Control preventivo mildiu fundo norte',
+    items: [
+      { codigo: '45012388', descripcion: 'FUNGICIDA MANCOZEB 80% X 1KG', um: 'KG', cantidad: 25, atendida: 25, ceco: '25301001', cuenta: '9X3110402', afe: '2010450', proyecto: '2010450', labor: 'L0420', turno: 'INV28', cultivo: 'AR01' },
+    ],
+  },
+  {
+    numero: '00012361', fecha: '21/12/2025', almacen: 'ALM-03', usuario: 'L. Chávez',
+    solicitante: 'Luis Chávez Ríos', area: 'SISTEMAS',
+    producto: 'CABLE UTP CAT6', estado: 'APROBADO',
+    clasificacion: 'ACT — Activo menor', empresa: '000008', sucursal: '0801', ns: null,
+    glosa: 'Cableado rack comunicaciones oficina',
+    items: [
+      { codigo: '88001234', descripcion: 'CABLE UTP CAT6 CAJA 305M', um: 'CJA', cantidad: 2, atendida: 0, ceco: null,        cuenta: '334120100', afe: null,      proyecto: null,      labor: null,    turno: null,    cultivo: null },
+      { codigo: '88001245', descripcion: 'CONECTOR RJ45 CAT6',       um: 'UND', cantidad: 20, atendida: 0, ceco: '26101002', cuenta: '334120100', afe: null,      proyecto: null,      labor: null,    turno: null,    cultivo: null },
+    ],
+  },
+];
+
+/* ============================================================
+   TABLA DE DESPACHOS
+   ============================================================ */
+const tbody        = document.getElementById('tablaBody');
+const totalRegs    = document.getElementById('totalRegs');
+const sinRegistros = document.getElementById('sinRegistros');
+const filtroReq    = document.getElementById('filtroReq');
+
+const chipClass = {
+  'APROBADO': 'chip-pendiente',
+  'ATENCION_PARCIAL': 'chip-parcial',
+  'SIN_STOCK': 'chip-sin-stock',
+  'DESPACHADO': 'chip-despachado',
+};
+const chipLabel = {
+  'APROBADO': 'APROBADO',
+  'ATENCION_PARCIAL': 'ATENCIÓN PARCIAL',
+  'SIN_STOCK': 'SIN STOCK',
+  'DESPACHADO': 'DESPACHADO',
+};
+
+function pendienteTotal(d) {
+  return d.items.reduce((s, i) => s + (i.cantidad - i.atendida), 0);
+}
+
+function puedeSeleccionarse(d) {
+  return d.estado === 'APROBADO' || d.estado === 'ATENCION_PARCIAL';
+}
+
+function renderTabla() {
+  const filtro = filtroReq.value.trim().toLowerCase();
+  const lista = DESPACHOS.filter(d => !filtro || d.numero.includes(filtro));
+  totalRegs.textContent = lista.length;
+  sinRegistros.style.display = lista.length ? 'none' : 'block';
+
+  tbody.innerHTML = lista.map((d, i) => `
+    <tr>
+      <td><input type="checkbox" class="form-check-input" ${puedeSeleccionarse(d) ? '' : 'disabled'}
+          title="${puedeSeleccionarse(d) ? '' : 'Sin stock o ya despachado — no se puede despachar'}"></td>
+      <td class="fw-semibold">${i + 1}</td>
+      <td>${d.numero}</td>
+      <td>${d.fecha}</td>
+      <td>${d.almacen}</td>
+      <td>${d.usuario}</td>
+      <td>${d.area}</td>
+      <td class="text-truncate" style="max-width:220px" title="${d.producto}">${d.producto}</td>
+      <td>
+        <div class="d-flex flex-column gap-1">
+          <span class="badge estado-chip ${chipClass[d.estado]}">${chipLabel[d.estado]}</span>
+          ${d.estado === 'ATENCION_PARCIAL'
+            ? `<small class="fw-semibold" style="color:#d97706">Pendiente: ${pendienteTotal(d).toFixed(2)} uds.</small>` : ''}
+          ${d.estado === 'SIN_STOCK'
+            ? `<small class="fw-semibold" style="color:#f39c12">Atender cuando haya stock</small>` : ''}
+        </div>
+      </td>
+      <td>
+        <div class="d-flex gap-2 justify-content-center">
+          <button class="btn btn-sm btn-ver" onclick="abrirModal(${DESPACHOS.indexOf(d)}, 'atencion')">
+            <i class="bx bx-show"></i> ${d.estado === 'ATENCION_PARCIAL' ? 'Completar' : 'Ver'}
+          </button>
+          <button class="btn btn-sm btn-req" onclick="abrirModal(${DESPACHOS.indexOf(d)})" title="Ver requerimiento + distribución contable">
+            <i class="bx bx-receipt"></i> Req.
+          </button>
+        </div>
+      </td>
+    </tr>`).join('');
+}
+
+filtroReq.addEventListener('input', renderTabla);
+document.getElementById('btnBuscar').addEventListener('click', renderTabla);
+
+/* ---------- KPIs ---------- */
+function renderKpis() {
+  const count = e => DESPACHOS.filter(d => d.estado === e).length;
+  const kpis = [
+    { cls: 'kpi-pendientes', icon: 'bx-time-five',    label: 'Pendientes de Atención', sub: 'Estado APROBADO',        val: count('APROBADO') },
+    { cls: 'kpi-parciales',  icon: 'bx-error-circle', label: 'Atención Parcial',       sub: 'Pendientes de completar', val: count('ATENCION_PARCIAL') },
+    { cls: 'kpi-sin-stock',  icon: 'bx-package',      label: 'Sin Stock',              sub: 'Pendientes por stock',    val: count('SIN_STOCK') },
+    { cls: 'kpi-atendidos',  icon: 'bx-check-circle', label: 'Despachados',            sub: 'Completados',             val: count('DESPACHADO') },
+    { cls: 'kpi-total',      icon: 'bx-list-ul',      label: 'Total Req.',             sub: 'Todos',                   val: DESPACHOS.length },
+  ];
+  document.getElementById('kpiRow').innerHTML = kpis.map(k => `
+    <div class="col-6 col-md"><div class="kpi-card ${k.cls}">
+      <div class="kpi-icon"><i class="bx ${k.icon}"></i></div>
+      <div class="kpi-body"><div class="kpi-label">${k.label}</div><div class="kpi-sub">${k.sub}</div></div>
+      <div class="kpi-value">${k.val}</div>
+    </div></div>`).join('');
+}
+
+/* ============================================================
+   MODAL — DETALLE + VALIDACIÓN + DISTRIBUCIÓN
+   ============================================================ */
+const overlay = document.getElementById('modalOverlay');
+
+function distribucionDe(d) {
+  // Simula lo que se envía a SPRING WH_RequisitionDistribucion:
+  // monto = % repartido en partes iguales, última línea absorbe el residuo
+  const n = d.items.length;
+  const base = +(100 / n).toFixed(2);
+  return d.items.map((it, i) => ({
+    sec: i + 1,
+    codigo: it.codigo,
+    cuenta: it.cuenta || '— SIN CUENTA —',
+    afe: it.afe || '—',
+    ccDestino: it.labor || it.ceco || '—',
+    monto: i === n - 1 ? +(100 - base * (n - 1)).toFixed(2) : base,
+    sucursal: d.sucursal,
+    refFiscal01: it.turno || '—',
+    refFiscal02: it.cultivo || '—',
+  }));
+}
+
+function validacionesDe(d) {
+  const n = d.items.length;
+  const conCeco    = d.items.filter(i => i.ceco).length;
+  const conCuenta  = d.items.filter(i => i.cuenta).length;
+  const conLabor   = d.items.filter(i => i.labor).length;
+  const conAfe     = d.items.filter(i => i.afe).length;
+  const sinLabor   = d.items.filter(i => !i.labor).map(i => `${i.codigo} — ${i.descripcion}`);
+  const sinCuenta  = d.items.filter(i => !i.cuenta).map(i => `${i.codigo} — ${i.descripcion}`);
+  const sinCeco    = d.items.filter(i => !i.ceco).map(i => `${i.codigo} — ${i.descripcion}`);
+  const dist       = distribucionDe(d);
+  const suma       = +dist.reduce((s, r) => s + r.monto, 0).toFixed(2);
+
+  return [
+    { ok: conCeco === n,   nivel: 'err',  texto: 'Todos los ítems tienen centro de costo asignado',
+      detalle: conCeco === n ? `${conCeco}/${n} ítems` : `Falta: ${sinCeco.join(', ')}` },
+    { ok: conCuenta === n, nivel: 'err',  texto: 'Todos los ítems tienen cuenta contable en la maestra',
+      detalle: conCuenta === n ? `${conCuenta}/${n} ítems` : `Falta: ${sinCuenta.join(', ')}` },
+    { ok: suma === 100,    nivel: 'err',  texto: 'Distribución contable suma 100%',
+      detalle: `${dist.length} líneas — ${suma.toFixed(2)}%` },
+    { ok: conLabor === n,  nivel: 'warn', texto: 'Todos los ítems tienen labor / turno informado',
+      detalle: conLabor === n ? `${conLabor}/${n} ítems` : `Sin labor: ${sinLabor.join(', ')}` },
+    { ok: conAfe === n,    nivel: 'warn', texto: 'Proyecto / AFE informado en la distribución',
+      detalle: conAfe === n ? `AFE ${d.items[0].afe}` : `${conAfe}/${n} ítems con AFE` },
+  ];
+}
+
+let reqActual = null;
+
+function abrirModal(idx, origen) {
+  const d = DESPACHOS[idx];
+  reqActual = d;
+
+  document.getElementById('mNumero').textContent = 'RQ-' + d.numero;
+  const mEstado = document.getElementById('mEstado');
+  mEstado.textContent = chipLabel[d.estado];
+  mEstado.className = 'badge estado-chip ms-1 ' + chipClass[d.estado];
+
+  document.getElementById('mSolicitante').textContent = d.solicitante;
+  document.getElementById('mArea').textContent        = d.area;
+  document.getElementById('mAlmacen').textContent     = d.almacen;
+  document.getElementById('mFecha').textContent       = d.fecha;
+  document.getElementById('mClasif').textContent      = d.clasificacion;
+  document.getElementById('mEmpresa').textContent     = `${d.empresa} / ${d.sucursal}`;
+  const mNS = document.getElementById('mNS');
+  mNS.textContent  = d.ns || '— sin despachar —';
+  mNS.className    = 'val' + (d.ns ? ' mono' : ' text-muted');
+  document.getElementById('mGlosa').textContent       = d.glosa;
+
+  // Validaciones
+  const valids = validacionesDe(d);
+  const okCount = valids.filter(v => v.ok).length;
+  const hayError = valids.some(v => !v.ok && v.nivel === 'err');
+  const hayWarn  = valids.some(v => !v.ok && v.nivel === 'warn');
+  document.getElementById('validResumen').textContent = `${okCount} de ${valids.length} validaciones correctas`;
+  const badge = document.getElementById('validBadge');
+  const icon  = document.getElementById('validIcon');
+  if (hayError) {
+    badge.style.cssText = 'background:#fee2e2;color:#991b1b'; badge.textContent = 'CON ERRORES';
+    icon.style.color = '#ef4444';
+  } else if (hayWarn) {
+    badge.style.cssText = 'background:#fef3c7;color:#92400e'; badge.textContent = 'REVISAR';
+    icon.style.color = '#f59e0b';
+  } else {
+    badge.style.cssText = 'background:#dcfce7;color:#166534'; badge.textContent = 'VALIDADO';
+    icon.style.color = '#10b981';
+  }
+  document.getElementById('validLista').innerHTML = valids.map(v => `
+    <div class="valid-item ${v.ok ? 'valid-ok' : 'valid-' + v.nivel}">
+      <i class="bx ${v.ok ? 'bx-check-circle' : v.nivel === 'err' ? 'bx-x-circle' : 'bx-error-circle'}"></i>
+      ${v.texto}
+      <span class="detalle">${v.detalle}</span>
+    </div>`).join('');
+
+  // Ítems
+  document.getElementById('mItems').innerHTML = d.items.map((it, i) => `
+    <tr>
+      <td>${i + 1}</td><td class="mono">${it.codigo}</td><td>${it.descripcion}</td><td>${it.um}</td>
+      <td class="num">${it.cantidad.toFixed(2)}</td>
+      <td class="num">${it.atendida.toFixed(2)}</td>
+      <td class="num fw-semibold">${(it.cantidad - it.atendida).toFixed(2)}</td>
+      <td class="mono">${it.ceco || '<span class="badge" style="background:#fee2e2;color:#991b1b">sin ceco</span>'}</td>
+      <td>${it.proyecto || '—'}</td>
+      <td class="mono">${it.labor || '<span class="badge" style="background:#fef3c7;color:#92400e">sin labor</span>'}</td>
+    </tr>`).join('');
+
+  // Distribución
+  const dist = distribucionDe(d);
+  document.getElementById('mDist').innerHTML = dist.map(r => `
+    <tr>
+      <td>${r.sec}</td><td class="mono">${r.codigo}</td>
+      <td class="mono">${r.cuenta}</td><td class="mono">${r.afe}</td>
+      <td class="mono">${r.ccDestino}</td><td class="num">${r.monto.toFixed(2)}</td>
+      <td class="mono">${r.sucursal}</td><td class="mono">${r.refFiscal01}</td><td class="mono">${r.refFiscal02}</td>
+    </tr>`).join('');
+  document.getElementById('mDistTotal').textContent = dist.reduce((s, r) => s + r.monto, 0).toFixed(2);
+
+  // Botón "Ir a Atención": solo si está pendiente de atender
+  document.getElementById('mIrAtencion').style.display =
+    (d.estado === 'DESPACHADO') ? 'none' : '';
+
+  overlay.classList.add('visible');
+}
+
+function cerrarModal() { overlay.classList.remove('visible'); }
+
+document.getElementById('mCerrar').addEventListener('click', cerrarModal);
+document.getElementById('mCerrar2').addEventListener('click', cerrarModal);
+overlay.addEventListener('click', e => { if (e.target === overlay) cerrarModal(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') cerrarModal(); });
+document.getElementById('mIrAtencion').addEventListener('click', () => {
+  alert('Aquí se abriría el modal de Atención existente (verDetalle) para: RQ-' + reqActual.numero);
+});
+
+/* ---------- init ---------- */
+renderKpis();
+renderTabla();
+</script>
+</body>
+</html>

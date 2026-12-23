@@ -91,4 +91,18 @@ export class DespachosService {
   getDespachosPorMes(filtros: any = {}): Observable<any> {
     return this.http.post(`${this.baseUrl}/api/logistica/dashboard-despachos-por-mes`, filtros);
   }
+
+  /**
+   * Obtiene el detalle completo del requerimiento: cabecera, items
+   * (logistica_dreq) y distribución contable registrada en SPRING
+   * (WH_RequisitionDistribucion).
+   * @param body { idrequerimiento, requisicionNumero?, ruc? }
+   */
+  obtenerDetalleRequerimientoCompleto(body: {
+    idrequerimiento: number | string;
+    requisicionNumero?: string;
+    ruc?: string;
+  }): Observable<any> {
+    return this.http.post(`${this.baseUrl}/api/logistica/detalle-requerimiento-completo`, body);
+  }
 }
