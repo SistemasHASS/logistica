@@ -2181,11 +2181,11 @@ export class RequerimientosOriginalComponent implements OnInit {
       return;
     }
     // ===============================
-    // 2️⃣ VALIDAR DUPLICADOS (codigo + turno) EN FRONT
+    // 2️⃣ VALIDAR DUPLICADOS (codigo + turno + activofijo) EN FRONT
     // ===============================
     const claves = new Set<string>();
     const existeDuplicado = this.requerimiento.detalle.some((d: any) => {
-      const key = `${d.codigo}-${d.turno || ''}`;
+      const key = `${d.codigo}-${d.turno || ''}-${d.activoFijo || d.activofijo || ''}`;
       if (claves.has(key)) return true;
       claves.add(key);
       return false;
@@ -2193,7 +2193,7 @@ export class RequerimientosOriginalComponent implements OnInit {
     if (existeDuplicado) {
       this.alertService.showAlert(
         'Validación',
-        'Existen líneas duplicadas con el mismo código y turno',
+        'Existen líneas duplicadas con el mismo código, turno y activo',
         'warning',
       );
       return;
